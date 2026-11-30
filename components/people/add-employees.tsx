@@ -48,6 +48,7 @@ const TEMPLATE =
   "9001,Asha,Verma,asha.verma@example.com,Bangalore,Accounting,Associate,09-Mar-2026,,,15-Jun-1995,Permanent,Female,Level 1,,Team member,Valenta AI Pvt Ltd,Hybrid,Bangalore,9:00 AM To 6:00 PM,,,,\n"
 
 const CHUNK = 100
+const MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB is far more than 500 rows need
 const inputCls = "w-full rounded-lg border bg-white px-3 py-2 text-sm"
 
 function cellText(v: unknown): string {
@@ -236,6 +237,10 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
     setReport(null)
     setRows([])
     setDone(false)
+    if (file.size > MAX_FILE_BYTES) {
+      setMessage("That file is larger than 5 MB. Remove extra columns or split it into parts.")
+      return
+    }
     try {
       let grid: unknown[][]
       if (file.name.toLowerCase().endsWith(".csv")) {
@@ -253,7 +258,20 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
       if (parsed.rows.length > 500) { setMessage("Maximum 500 rows per file. Split the file and upload it in parts."); return }
       setRows(parsed.rows)
       start(async () => {
-        setReport(await importEmployees(orgSlug, parsed.rows, true))
+        let ok = 0
+        const errs: { row: number; message: string }[] = []
+        for (let s = 0; s < parsed.rows.length; s += CHUNK) {
+          setProgress(`Checking ${Math.min(s + CHUNK, parsed.rows.length)} of ${parsed.rows.length}...`)
+          const res = await importEmployees(orgSlug, parsed.rows.slice(s, s + CHUNK), true)
+          if (!res.ok) {
+            errs.push({ row: s + 2, message: res.message ?? "This batch failed. Choose the file again to retry." })
+            break
+          }
+          ok += res.okRows
+          res.errors.forEach((e) => errs.push({ row: e.row + s, message: e.message }))
+        }
+        setProgress("")
+        setReport({ ok: true, okRows: ok, errors: errs })
       })
     } catch {
       setMessage("Could not read that file. Use an .xlsx or .csv file.")
