@@ -81,7 +81,6 @@ const NAV: { section: string; items: Item[] }[] = [
     section: "Settings",
     items: [
       { label: "Account", href: "/account", icon: "Lock", roles: ALL },
-      { label: "Import", href: "/import", icon: "Upload", roles: HR },
       { label: "Admin", href: "/admin", icon: "Shield", roles: ADMIN },
       { label: "Billing", href: "/billing", icon: "CreditCard", roles: ADMIN },
       { label: "Settings", href: "/settings", icon: "Settings", roles: ADMIN },
