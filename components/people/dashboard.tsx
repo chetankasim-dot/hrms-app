@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import type { DashboardData } from "@/server/employees-dashboard"
 import { approveItem } from "@/server/actions/dashboard"
+import { rejectTimesheet } from "@/server/actions/timesheet-review"
 
 /* ---------- Tabs (used by people/layout.tsx) ---------- */
 
@@ -187,15 +188,27 @@ function ApprovalsInbox({
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState("")
+  const [rejectingKey, setRejectingKey] = useState<string | null>(null)
+  const [reason, setReason] = useState("")
 
   function approve(a: DashboardData["approvals"][number]) {
     setError("")
     startTransition(async () => {
-      try {
-        await approveItem(a.kind, a.id, orgSlug)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed")
+      const res = await approveItem(a.kind, a.id, orgSlug)
+      if (!res.ok) setError(res.message ?? "Failed")
+    })
+  }
+
+  function sendBack(a: DashboardData["approvals"][number]) {
+    setError("")
+    startTransition(async () => {
+      const res = await rejectTimesheet(orgSlug, a.id, reason)
+      if (!res.ok) {
+        setError(res.message ?? "Could not send the timesheet back")
+        return
       }
+      setRejectingKey(null)
+      setReason("")
     })
   }
 
@@ -207,24 +220,59 @@ function ApprovalsInbox({
       </div>
       {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
       <ul className="space-y-2">
-        {items.map((a) => (
-          <li
-            key={a.kind + a.id}
-            className="flex items-center justify-between gap-3 text-sm"
-          >
-            <span className="font-medium">{a.employeeName}</span>
-            <span className="text-gray-500">
-              {a.kind}, {a.detail}
-            </span>
-            <button
-              disabled={pending}
-              onClick={() => approve(a)}
-              className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-1 text-teal-800 disabled:opacity-50"
-            >
-              Approve
-            </button>
-          </li>
-        ))}
+        {items.map((a) => {
+          const k = a.kind + a.id
+          return (
+            <li key={k} className="text-sm">
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium">{a.employeeName}</span>
+                <span className="text-gray-500">
+                  {a.kind}, {a.detail}
+                </span>
+                <div className="flex flex-shrink-0 gap-2">
+                  {a.kind === "Timesheet" && (
+                    <button
+                      disabled={pending}
+                      onClick={() => {
+                        setRejectingKey(rejectingKey === k ? null : k)
+                        setReason("")
+                      }}
+                      className="rounded-lg border border-red-300 bg-white px-3 py-1 text-red-700 disabled:opacity-50"
+                    >
+                      {rejectingKey === k ? "Cancel" : "Reject"}
+                    </button>
+                  )}
+                  <button
+                    disabled={pending}
+                    onClick={() => approve(a)}
+                    className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-1 text-teal-800 disabled:opacity-50"
+                  >
+                    Approve
+                  </button>
+                </div>
+              </div>
+              {rejectingKey === k && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    maxLength={500}
+                    placeholder="Why is it being sent back?"
+                    className="min-w-[12rem] flex-1 rounded-lg border border-red-200 bg-white px-3 py-1.5 focus:border-red-400 focus:outline-none"
+                    autoFocus
+                  />
+                  <button
+                    disabled={pending || reason.trim().length < 3}
+                    onClick={() => sendBack(a)}
+                    className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+                  >
+                    Send back
+                  </button>
+                </div>
+              )}
+            </li>
+          )
+        })}
         {items.length === 0 && (
           <li className="text-sm text-gray-500">Nothing pending</li>
         )}

@@ -11,14 +11,16 @@ type Props = {
   orgSlug: string
   weekStart: string
   weekLabel: string
-  dayLabels: string[]
+  dayLabels: string[] // seven labels, Monday to Sunday
   status: "none" | "draft" | "submitted" | "approved"
   initialRows: { project: string; hours: number[] }[]
   prevHref: string | null
   nextHref: string | null
 }
 
+const DAYS = 7
 const SCHEDULED = 40
+const blank = () => new Array<string>(DAYS).fill("")
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   none: { label: "Draft", cls: "bg-amber-100 text-amber-800" },
@@ -39,11 +41,21 @@ export function TimesheetsPanel(p: Props) {
   const locked = p.status === "submitted" || p.status === "approved"
   const [rows, setRows] = useState<Row[]>(
     p.initialRows.length > 0
-      ? p.initialRows.map((r) => ({ project: r.project, hours: r.hours.map((h) => (h ? String(h) : "")) }))
-      : [{ project: "", hours: ["", "", "", "", ""] }]
+      ? p.initialRows.map((r) => ({
+          project: r.project,
+          hours: Array.from({ length: DAYS }, (_, i) => (r.hours[i] ? String(r.hours[i]) : "")),
+        }))
+      : [{ project: "", hours: blank() }]
   )
 
-  const dayTotals = [0, 1, 2, 3, 4].map((i) => rows.reduce((a, r) => a + num(r.hours[i]), 0))
+  // Saturday and Sunday stay hidden unless the week already has weekend hours
+  const [showWeekend, setShowWeekend] = useState(
+    p.initialRows.some((r) => (r.hours[5] ?? 0) > 0 || (r.hours[6] ?? 0) > 0)
+  )
+  const visible = showWeekend ? DAYS : 5
+  const weekendHours = rows.reduce((a, r) => a + num(r.hours[5]) + num(r.hours[6]), 0)
+
+  const dayTotals = Array.from({ length: DAYS }, (_, i) => rows.reduce((a, r) => a + num(r.hours[i]), 0))
   const grand = dayTotals.reduce((a, b) => a + b, 0)
   const pct = Math.min(100, Math.round((grand / SCHEDULED) * 100))
   const st = STATUS[p.status]
@@ -55,10 +67,10 @@ export function TimesheetsPanel(p: Props) {
     setRows((rs) => rs.map((r, k) => (k === i ? { ...r, hours: r.hours.map((h, j) => (j === d ? v : h)) } : r)))
   }
   function addRow() {
-    setRows((rs) => (rs.length >= 20 ? rs : [...rs, { project: "", hours: ["", "", "", "", ""] }]))
+    setRows((rs) => (rs.length >= 20 ? rs : [...rs, { project: "", hours: blank() }]))
   }
   function removeRow(i: number) {
-    setRows((rs) => (rs.length === 1 ? [{ project: "", hours: ["", "", "", "", ""] }] : rs.filter((_, k) => k !== i)))
+    setRows((rs) => (rs.length === 1 ? [{ project: "", hours: blank() }] : rs.filter((_, k) => k !== i)))
   }
 
   function save(submit: boolean) {
@@ -108,7 +120,7 @@ export function TimesheetsPanel(p: Props) {
           <thead>
             <tr className="text-left text-xs text-gray-500">
               <th className="pb-2 pr-2 font-medium">Project / task</th>
-              {p.dayLabels.map((d) => (
+              {p.dayLabels.slice(0, visible).map((d) => (
                 <th key={d} className="w-16 pb-2 text-center font-medium">{d}</th>
               ))}
               <th className="w-14 pb-2 text-center font-medium">Total</th>
@@ -128,7 +140,7 @@ export function TimesheetsPanel(p: Props) {
                     className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm disabled:bg-gray-50 disabled:text-gray-500"
                   />
                 </td>
-                {r.hours.map((h, d) => (
+                {r.hours.slice(0, visible).map((h, d) => (
                   <td key={d} className="px-1 py-1">
                     <input
                       type="number"
@@ -154,7 +166,7 @@ export function TimesheetsPanel(p: Props) {
             ))}
             <tr className="border-t">
               <td className="pt-2 font-semibold">Total</td>
-              {dayTotals.map((t, i) => (
+              {dayTotals.slice(0, visible).map((t, i) => (
                 <td key={i} className={`pt-2 text-center font-semibold ${t > 24 ? "text-red-600" : ""}`}>{fmt(t)}</td>
               ))}
               <td className="pt-2 text-center font-semibold">{fmt(grand)}</td>
@@ -162,9 +174,17 @@ export function TimesheetsPanel(p: Props) {
             </tr>
           </tbody>
         </table>
-        {!locked && rows.length < 20 && (
-          <button onClick={addRow} className="mt-3 text-sm text-teal-700 underline">+ Add a row</button>
-        )}
+        <div className="mt-3 flex flex-wrap items-center gap-4 text-sm">
+          {!locked && rows.length < 20 && (
+            <button onClick={addRow} className="text-teal-700 underline">+ Add a row</button>
+          )}
+          {/* Hours on the weekend must stay visible, so the link is hidden while there are some */}
+          {!showWeekend ? (
+            <button onClick={() => setShowWeekend(true)} className="text-teal-700 underline">Show weekend</button>
+          ) : weekendHours === 0 ? (
+            <button onClick={() => setShowWeekend(false)} className="text-gray-500 underline">Hide weekend</button>
+          ) : null}
+        </div>
       </div>
 
       <div>

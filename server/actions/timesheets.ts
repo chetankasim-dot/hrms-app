@@ -4,11 +4,12 @@ import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 
-export type TimesheetRow = { project: string; hours: number[] } // 5 numbers, Monday to Friday
+export type TimesheetRow = { project: string; hours: number[] } // 7 numbers, Monday to Sunday
 export type TimesheetResult = { ok: boolean; message?: string }
 
 const DAY = 86400000
 const MAX_ROWS = 20
+const DAYS = 7
 
 // A week is identified by its Monday, written YYYY-MM-DD
 function parseMonday(s: string): Date | null {
@@ -40,11 +41,12 @@ export async function saveTimesheet(
     if (!Array.isArray(rows) || rows.length > MAX_ROWS) return { ok: false, message: "Too many rows" }
 
     const clean: { project: string; hours: number[] }[] = []
-    const dayTotals = [0, 0, 0, 0, 0]
+    const dayTotals = new Array<number>(DAYS).fill(0)
     for (const r of rows) {
       const project = String(r?.project ?? "").trim().slice(0, 80)
-      const hours = Array.isArray(r?.hours) ? r.hours.slice(0, 5) : []
-      const nums = [0, 1, 2, 3, 4].map((i) => {
+      const hours = Array.isArray(r?.hours) ? r.hours.slice(0, DAYS) : []
+      // A missing day counts as 0, so timesheets saved with 5 days still work
+      const nums = Array.from({ length: DAYS }, (_, i) => {
         const v = Number(hours[i] ?? 0)
         return Number.isFinite(v) ? Math.round(Math.min(Math.max(v, 0), 24) * 4) / 4 : 0
       })
@@ -100,6 +102,7 @@ export async function saveTimesheet(
   } catch (e) {
     if (e instanceof Error && e.message === "LOCKED")
       return { ok: false, message: "This week is already submitted and can no longer be edited" }
+    console.error("[timesheets]", e) // the real error stays in the server log
     return { ok: false, message: "Could not save the timesheet. Try again." }
   }
 }
