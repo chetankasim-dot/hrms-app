@@ -4,7 +4,9 @@ import { usePathname } from "next/navigation"
 
 const ROUTE_LABELS: Record<string, string> = {
   "": "Home",
-  agent: "AI Agent",
+  me: "My profile",
+  notifications: "Notifications",
+  account: "Account",
   people: "Employees",
   recruitment: "Recruitment",
   onboarding: "Onboarding",
@@ -27,10 +29,10 @@ const ROUTE_LABELS: Record<string, string> = {
 
 type Props = {
   orgSlug: string
-  orgName: string
+  orgName: string // the layout passes this in, but the top bar does not show it
 }
 
-export function Topbar({ orgSlug, orgName }: Props) {
+export function Topbar({ orgSlug }: Props) {
   const pathname = usePathname()
   const segment = pathname.replace(`/${orgSlug}`, "").replace(/^\//, "").split("/")[0]
   const pageTitle = ROUTE_LABELS[segment] ?? segment

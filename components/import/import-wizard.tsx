@@ -35,7 +35,7 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
 
   const [step, setStep] = useState(0)
   const [csvFile, setCsvFile] = useState<File | null>(null)
-  const [headers, setHeaders] = useState<string[]>([])
+  const [, setHeaders] = useState<string[]>([])
   const [rows, setRows] = useState<Record<string, string>[]>([])
   const [mappings, setMappings] = useState<ColumnMapping[]>([])
   const [detectedSystem, setDetectedSystem] = useState("")
