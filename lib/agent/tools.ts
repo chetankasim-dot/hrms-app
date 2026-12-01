@@ -63,7 +63,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   },
   {
     name: "get_leave_balances",
-    description: "Get leave balance for an employee — how many casual, sick, earned leave days they have left. HR can look up anyone. Managers can look up themselves and their direct reports. Employees can only look up themselves. With no name given, it returns the current user's own balance.",
+    description: "Get leave balance for an employee — how many casual, sick, earned leave days they have left. HR can look up anyone. Managers can look up themselves and their direct reports. Employees can only look up themselves. With no name given, it returns the current user's own balance. For someone who has not applied for leave yet, the default allowance is returned.",
     input_schema: {
       type: "object",
       properties: {
@@ -135,6 +135,33 @@ function nameWhere(name: string): Prisma.EmployeeWhereInput {
       ],
     })),
   }
+}
+
+// Real balances where they exist, otherwise the default allowance, matching the Leave page
+async function balancesOrDefaults(
+  real: { leaveTypeId: string; allocated: number; carried: number; used: number }[],
+  orgId: string
+) {
+  const types = await unscopedPrisma.leaveType.findMany({
+    where: { orgId },
+    select: { id: true, name: true, code: true, daysAllowed: true },
+    orderBy: { name: "asc" },
+  })
+  const byType = new Map(real.map((b) => [b.leaveTypeId, b] as const))
+  return types.map((lt) => {
+    const b = byType.get(lt.id)
+    const allocated = b ? b.allocated : lt.daysAllowed
+    const carried = b ? b.carried : 0
+    const used = b ? b.used : 0
+    return {
+      type: lt.name,
+      code: lt.code,
+      allocated,
+      used,
+      remaining: allocated + carried - used,
+      note: b ? undefined : "default allowance, not applied for yet",
+    }
+  })
 }
 
 export async function executeTool(
@@ -243,7 +270,7 @@ export async function executeTool(
           department: { select: { name: true } },
           manager: { include: { user: { select: { name: true } } } },
           leaveBalances: {
-            include: { leaveType: { select: { name: true, code: true } } },
+            where: { year: new Date().getFullYear() },
           },
         },
       })
@@ -270,12 +297,7 @@ export async function executeTool(
       return {
         ...base,
         email: employee.user.email,
-        leaveBalances: employee.leaveBalances.map((b) => ({
-          type: b.leaveType.name,
-          allocated: b.allocated,
-          used: b.used,
-          remaining: b.allocated + b.carried - b.used,
-        })),
+        leaveBalances: await balancesOrDefaults(employee.leaveBalances, orgId),
       }
     }
 
@@ -348,7 +370,6 @@ export async function executeTool(
         where,
         include: {
           leaveBalances: {
-            include: { leaveType: { select: { name: true, code: true } } },
             where: { year: new Date().getFullYear() },
           },
         },
@@ -363,13 +384,7 @@ export async function executeTool(
       return {
         employee: `${employee.firstName} ${employee.lastName}`.trim(),
         year: new Date().getFullYear(),
-        balances: employee.leaveBalances.map((b) => ({
-          type: b.leaveType.name,
-          code: b.leaveType.code,
-          allocated: b.allocated,
-          used: b.used,
-          remaining: b.allocated + b.carried - b.used,
-        })),
+        balances: await balancesOrDefaults(employee.leaveBalances, orgId),
       }
     }
 
