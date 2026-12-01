@@ -18,6 +18,11 @@ const sha = (s: string) => createHash("sha256").update(s).digest("hex")
 
 const INVALID_LINK = "This invite link is invalid or has expired"
 
+// Only FAILED attempts are counted. A shared office address can accept many valid invites.
+// The token is 64 random hex characters, so this only has to stop a script hammering the page.
+const MAX_FAILED_ACCEPTS = 30
+const FAILED_WINDOW_MS = 15 * 60 * 1000
+
 // An error whose message is safe and useful to show to the user
 class UserError extends Error {}
 
@@ -83,13 +88,16 @@ export async function acceptInvite(
   rawToken: string,
   password: string
 ): Promise<{ ok: boolean; message?: string }> {
-  try {
-    const ip = await clientIp()
-    if (!allowCall(`invite-accept:${ip}`, 20, 15 * 60 * 1000))
-      throw new UserError("Too many attempts. Try again in a few minutes.")
+  const failKey = `invite-accept-fail:${await clientIp()}`
+  // Counts one failed attempt, and refuses once an address has had too many
+  const failed = (message: string): never => {
+    allowCall(failKey, MAX_FAILED_ACCEPTS, FAILED_WINDOW_MS)
+    throw new UserError(message)
+  }
 
+  try {
     const token = z.string().min(20).max(200).safeParse(rawToken)
-    if (!token.success) throw new UserError(INVALID_LINK)
+    if (!token.success) return failed(INVALID_LINK)
 
     const pw = z.string().safeParse(password)
     if (!pw.success || pw.data.length < MIN_PASSWORD)
@@ -100,12 +108,12 @@ export async function acceptInvite(
     const invite = await unscopedPrisma.organizationInvite.findUnique({
       where: { token: sha(token.data) },
     })
-    if (!invite || invite.usedAt || invite.expiresAt < new Date()) throw new UserError(INVALID_LINK)
+    if (!invite || invite.usedAt || invite.expiresAt < new Date()) return failed(INVALID_LINK)
 
     const user = await unscopedPrisma.user.findFirst({
       where: { orgId: invite.orgId, email: invite.email },
     })
-    if (!user || !user.isActive || user.passwordHash) throw new UserError(INVALID_LINK)
+    if (!user || !user.isActive || user.passwordHash) return failed(INVALID_LINK)
 
     const passwordHash = await hash(pw.data, 12)
 
