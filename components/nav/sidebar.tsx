@@ -9,6 +9,7 @@ import {
   Upload, ChevronRight, User, Lock, Bell,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { signOutAction } from "@/server/actions/signout"
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Bot, Users, UserPlus, ClipboardList, DoorOpen,
@@ -189,11 +190,14 @@ export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0 }: 
             <p className="text-[10px] text-gray-400 truncate">{role.replace("_", " ")}</p>
           </div>
         </div>
-        <Link href="/api/auth/signout">
-          <div className="text-center text-[10px] text-gray-400 hover:text-gray-700 py-1 rounded hover:bg-gray-50 cursor-pointer">
+        <form action={signOutAction}>
+          <button
+            type="submit"
+            className="w-full text-center text-[10px] text-gray-400 hover:text-gray-700 py-1 rounded hover:bg-gray-50 cursor-pointer"
+          >
             Sign out
-          </div>
-        </Link>
+          </button>
+        </form>
       </div>
 
     </aside>
