@@ -6,6 +6,8 @@ import { TimesheetsPanel } from "@/components/timesheets/timesheets-panel"
 export const metadata = { title: "Timesheets" }
 
 const DAY = 86400000
+const DAYS = 7
+const NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" })
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
@@ -50,13 +52,13 @@ export default async function TimesheetsPage({
     include: { entries: { orderBy: { date: "asc" } } },
   })
 
-  // Group entries by project into Monday to Friday columns
+  // Group entries by project into Monday to Sunday columns
   const byProject = new Map<string, number[]>()
   for (const e of sheet?.entries ?? []) {
     const idx = Math.round((e.date.getTime() - week) / DAY)
-    if (idx < 0 || idx > 4) continue
+    if (idx < 0 || idx >= DAYS) continue
     const key = e.project ?? "Other"
-    if (!byProject.has(key)) byProject.set(key, [0, 0, 0, 0, 0])
+    if (!byProject.has(key)) byProject.set(key, new Array<number>(DAYS).fill(0))
     byProject.get(key)![idx] += e.hours
   }
   const initialRows = Array.from(byProject.entries()).map(([project, hours]) => ({ project, hours }))
@@ -67,9 +69,9 @@ export default async function TimesheetsPage({
       ? sheet.status
       : "draft"
 
-  const dayLabels = [0, 1, 2, 3, 4].map((i) => {
+  const dayLabels = Array.from({ length: DAYS }, (_, i) => {
     const d = new Date(week + i * DAY)
-    return `${["Mon", "Tue", "Wed", "Thu", "Fri"][i]} ${d.getUTCDate()}`
+    return `${NAMES[i]} ${d.getUTCDate()}`
   })
 
   return (
@@ -77,7 +79,7 @@ export default async function TimesheetsPage({
       key={iso(week)}
       orgSlug={orgSlug}
       weekStart={iso(week)}
-      weekLabel={`Week of ${fmtDay(monday)} to ${fmtDay(new Date(week + 4 * DAY))}`}
+      weekLabel={`Week of ${fmtDay(monday)} to ${fmtDay(new Date(week + 6 * DAY))}`}
       dayLabels={dayLabels}
       status={status}
       initialRows={initialRows}
