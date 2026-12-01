@@ -14,6 +14,10 @@ type Item = {
   createdAt: string
 }
 
+// Only links inside this app are followed. "//host" and "https://..." are ignored.
+const isInternal = (link: string | null): link is string =>
+  !!link && link.startsWith("/") && !link.startsWith("//") && !link.includes("\\")
+
 export function NotificationsList({ orgSlug, items }: { orgSlug: string; items: Item[] }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -72,7 +76,7 @@ export function NotificationsList({ orgSlug, items }: { orgSlug: string; items: 
             )
             return (
               <li key={n.id} className={n.isRead ? "" : "bg-teal-50/40"}>
-                {n.link && n.link.startsWith("/") ? (
+                {isInternal(n.link) ? (
                   <Link href={n.link} onClick={() => !n.isRead && readOne(n.id)} className="block hover:bg-gray-50">
                     {inner}
                   </Link>
