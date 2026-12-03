@@ -74,7 +74,7 @@ export async function liveStatus(orgId: string, today: Date) {
         ? { status: "wfh", label: "Work from home" }
         : { status: "office", label: "Work from office" }
     }
-    return { status: "pending", label: "Yet to check in" }
+        return { status: "pending", label: "Not checked in" }
   }
 }
 
