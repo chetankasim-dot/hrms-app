@@ -67,18 +67,13 @@ export function AttendancePanel(p: Props) {
         <div>
           <div className="text-xs text-gray-500">{p.todayLabel}</div>
           <div className="mt-1 text-lg font-semibold">
-            {!p.checkInAt && "Not checked in"}
+            {!p.checkInAt && "Yet to check in"}
             {p.checkInAt && !p.checkOutAt && (
               <span suppressHydrationWarning>
                 Checked in at {timeOf(p.checkInAt)} · {p.mode === "wfh" ? "Home" : "Office"}
               </span>
             )}
-            {p.checkInAt && p.checkOutAt && (
-              <span suppressHydrationWarning>
-                Checked out · {timeOf(p.checkInAt)} to {timeOf(p.checkOutAt)}
-                {p.hours !== null ? ` · ${p.hours} hrs` : ""}
-              </span>
-            )}
+            {p.checkInAt && p.checkOutAt && "Checked out"}
           </div>
           {message && <div className="mt-1 text-sm text-red-600">{message}</div>}
         </div>
