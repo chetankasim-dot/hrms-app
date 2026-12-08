@@ -9,6 +9,13 @@ type Notice = {
   link?: string
 }
 
+// Only links inside this app are allowed. "//host" and "https://..." are refused.
+export function safeLink(link?: string | null): string | null {
+  if (!link) return null
+  if (!link.startsWith("/") || link.startsWith("//") || link.includes("\\")) return null
+  return link.slice(0, 300)
+}
+
 // Best effort: a failed notification must never break the action that triggered it.
 export async function notifyEmployee(n: Notice) {
   try {
@@ -24,7 +31,7 @@ export async function notifyEmployee(n: Notice) {
         title: n.title.slice(0, 120),
         body: n.body.slice(0, 500),
         type: n.type,
-        link: n.link ?? null,
+        link: safeLink(n.link),
       },
     })
   } catch {
