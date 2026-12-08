@@ -41,36 +41,11 @@ export default async function LeavePage({
   const isManager = APPROVER_ROLES.includes(actor.role)
   const currentYear = new Date().getFullYear()
 
-  // Create this year's balances the first time the page is opened.
-  // (Still a write during a page view: it moves to a scheduled job later.)
-  const existingBalances = await unscopedPrisma.leaveBalance.count({
-    where: { orgId, employeeId: employee.id, year: currentYear },
-  })
-
-  if (existingBalances === 0) {
-    const types = await unscopedPrisma.leaveType.findMany({ where: { orgId } })
-    if (types.length > 0) {
-      await unscopedPrisma.leaveBalance.createMany({
-        data: types.map((lt) => ({
-          orgId,
-          employeeId: employee.id,
-          leaveTypeId: lt.id,
-          year: currentYear,
-          allocated: lt.daysAllowed,
-          used: 0,
-          pending: 0,
-          carried: 0,
-        })),
-        skipDuplicates: true,
-      })
-    }
-  }
-
   // A plain manager only sees requests from their direct reports
   const pendingScope =
     actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId } } : {}
 
-  const [leaveTypes, leaveBalances, myRequests, pendingRequests] = await Promise.all([
+  const [leaveTypes, realBalances, myRequests, pendingRequests] = await Promise.all([
     unscopedPrisma.leaveType.findMany({
       where: { orgId },
       orderBy: { name: "asc" },
@@ -108,6 +83,21 @@ export default async function LeavePage({
         })
       : Promise.resolve([]),
   ])
+
+  // Nothing is written here. Balances are created when the person first applies for leave.
+  // Until then, each leave type shows its default allowance.
+  const balanceByType = new Map(realBalances.map((b) => [b.leaveTypeId, b] as const))
+  const leaveBalances = leaveTypes.map(
+    (lt) =>
+      balanceByType.get(lt.id) ?? {
+        id: `default-${lt.id}`,
+        allocated: lt.daysAllowed,
+        used: 0,
+        pending: 0,
+        carried: 0,
+        leaveType: lt,
+      }
+  )
 
   return (
     <LeaveDashboard
