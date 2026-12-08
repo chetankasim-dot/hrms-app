@@ -74,7 +74,7 @@ export async function liveStatus(orgId: string, today: Date) {
         ? { status: "wfh", label: "Work from home" }
         : { status: "office", label: "Work from office" }
     }
-    return { status: "pending", label: "Yet to check in" }
+            return { status: "pending", label: "Yet to check in" }
   }
 }
 
@@ -337,7 +337,7 @@ export async function getTeamReport(
   }
 
   const alerts: string[] = []
-  if (availability.pending > 0) alerts.push(`${availability.pending} not checked in yet`)
+  if (availability.pending > 0) alerts.push(`${availability.pending} yet to check in`)
   if (stuckSheets > 0) alerts.push(`${stuckSheets} timesheet${stuckSheets === 1 ? "" : "s"} waiting for approval`)
   if (clashes.size > 0) alerts.push(`${clashes.size} leave request${clashes.size === 1 ? "" : "s"} clash with teammates`)
   if (exits.length > 0) alerts.push(`${exits.length} exit${exits.length === 1 ? "" : "s"} in 12 months`)

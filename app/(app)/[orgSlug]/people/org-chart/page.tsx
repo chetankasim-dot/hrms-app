@@ -32,7 +32,7 @@ function Person({ p, openHref, profileHref, selected }: {
           <div className="truncate text-gray-500">
             {p.designation}
             {p.status === "leave" ? " · on leave" : ""}
-            {p.status === "pending" ? " · not in yet" : ""}
+                        {p.status === "pending" ? " · yet to check in" : ""}
           </div>
         </div>
       </Link>
