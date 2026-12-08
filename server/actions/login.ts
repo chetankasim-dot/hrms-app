@@ -17,7 +17,7 @@ export async function findWorkspaces(
   const cleanEmail = (email ?? "").trim()
   if (!cleanEmail || !password) return []
 
-    const ip = await clientIp()
+  const ip = await clientIp()
   const key = `login:${cleanEmail.toLowerCase()}:${ip}`
   if (isBlocked(key)) return []
 
@@ -28,16 +28,27 @@ export async function findWorkspaces(
       orgId: { not: null },
       passwordHash: { not: null },
     },
-    include: { org: { select: { slug: true, name: true } } },
+    select: { email: true, passwordHash: true, orgId: true },
     take: 20,
   })
 
+  // Always ask for the organisations, even when no user was found, so an existing email and an
+  // unknown email make the same number of database round trips and take the same time.
+  const orgIds = [...new Set(users.map((u) => u.orgId).filter((id): id is string => !!id))]
+  const orgs = await unscopedPrisma.organization.findMany({
+    where: { id: { in: orgIds.length > 0 ? orgIds : ["none"] } },
+    select: { id: true, slug: true, name: true },
+  })
+  const orgById = new Map(orgs.map((o) => [o.id, o] as const))
+
   const matches: WorkspaceMatch[] = []
+  // One password check always runs, so "no such user" costs the same as "wrong password"
   if (users.length === 0) await compare(password, DUMMY_HASH)
   for (const u of users) {
-    if (!u.passwordHash || !u.org) continue
+    const org = u.orgId ? orgById.get(u.orgId) : undefined
+    if (!u.passwordHash || !org) continue
     if (await compare(password, u.passwordHash)) {
-      matches.push({ slug: u.org.slug, name: u.org.name, email: u.email })
+      matches.push({ slug: org.slug, name: org.name, email: u.email })
     }
   }
 
