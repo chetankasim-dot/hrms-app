@@ -1,9 +1,10 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 import { Calendar, CheckCircle, XCircle, Clock, Plus, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { available as daysLeft, entitled } from "@/lib/leave-math"
+import { contextFor, dayOff, workingDays, type CalendarData } from "@/lib/calendar"
 import { format } from "date-fns"
 import { applyLeave, approveLeave, rejectLeave, cancelLeave } from "@/server/actions/leave"
 
@@ -63,6 +64,8 @@ type Props = {
   myRequests: LeaveRequest[]
   pendingRequests: PendingRequest[]
   year: number // the current year in the workspace's time zone
+  calendar: CalendarData // weekend days and holidays, so the count matches what the server deducts
+  locationId: string | null
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
@@ -104,7 +107,7 @@ type Tab = "balances" | "apply" | "history" | "approvals"
 
 export function LeaveDashboard({
   orgId, orgSlug, employeeId, employeeName,
-  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year,
+  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year, calendar, locationId,
 }: Props) {
   const [tab, setTab] = useState<Tab>("balances")
   const [isPending, startTransition] = useTransition()
@@ -125,17 +128,20 @@ export function LeaveDashboard({
     ? daysLeft(selectedBalance)
     : 0
 
-  const requestedDays = (() => {
-    if (!form.fromDate || !form.toDate) return 0
-    const start = new Date(form.fromDate + "T00:00:00Z").getTime()
-    const end = new Date(form.toDate + "T00:00:00Z").getTime()
-    if (isNaN(start) || isNaN(end) || end < start) return 0
-    let n = 0
-    for (let t = start; t <= end; t += 86400000) {
-      const day = new Date(t).getUTCDay()
-      if (day !== 0 && day !== 6) n++
+  const dayCtx = useMemo(() => contextFor(calendar, locationId), [calendar, locationId])
+  const { requestedDays, holidaysInRange } = (() => {
+    const none = { requestedDays: 0, holidaysInRange: [] as string[] }
+    if (!form.fromDate || !form.toDate) return none
+    const start = new Date(form.fromDate + "T00:00:00Z")
+    const end = new Date(form.toDate + "T00:00:00Z")
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return none
+    if (end.getTime() - start.getTime() > 366 * 86400000) return none
+    const names: string[] = []
+    for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
+      const off = dayOff(dayCtx, new Date(t))
+      if (off?.kind === "holiday") names.push(off.name)
     }
-    return n
+    return { requestedDays: workingDays(dayCtx, start, end), holidaysInRange: names }
   })()
 
   function showMessage(type: "success" | "error", msg: string) {
@@ -357,6 +363,11 @@ export function LeaveDashboard({
                 <span>{requestedDays} day{requestedDays > 1 ? "s" : ""} requested</span>
                 <span>{available} available</span>
               </div>
+            )}
+            {holidaysInRange.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Not counted: {holidaysInRange.join(", ")} (holiday{holidaysInRange.length > 1 ? "s" : ""}).
+              </p>
             )}
 
             <div>

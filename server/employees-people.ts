@@ -1,5 +1,6 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
 import { entitled } from "@/lib/leave-math"
+import { loadCalendar, contextFor, dayOff } from "@/lib/holidays"
 import type { Prisma } from "@prisma/client"
 import { requireActor } from "@/lib/access"
 import type { Role } from "@prisma/client"
@@ -7,7 +8,7 @@ import { getOrgSettings } from "@/lib/settings"
 import { orgToday } from "@/lib/dates"
 
 export type Viewer = { userId?: string | null; orgId?: string | null }
-export type LiveStatus = "office" | "wfh" | "leave" | "pending" | "exited"
+export type LiveStatus = "office" | "wfh" | "leave" | "pending" | "off" | "exited"
 
 const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
@@ -77,8 +78,30 @@ function scopeFilter(f: { department?: string; location?: string }): Prisma.Empl
 }
 
 /* Live status today: on leave > checked in (office / home) > not checked in */
+/**
+ * Who is off today because of the weekend or a holiday. Workspace-wide days off apply to
+ * everyone; a location's holiday only to people at that location. Optional holidays don't count.
+ */
+export async function daysOffToday(orgId: string, today: Date) {
+  const cal = await loadCalendar(orgId, today, today)
+  const wide = contextFor(cal, null)
+  const everyone = dayOff(wide, today)
+  const byLocation = new Map<string, string>()
+  for (const h of cal.holidays) if (h.locationId && !h.isOptional) byLocation.set(h.locationId, h.name)
+  return {
+    everyone,
+    locationIds: [...byLocation.keys()],
+    // Why this person is off today, or null when it is a working day for them
+    reason(locationId: string | null): string | null {
+      if (everyone) return everyone.kind === "weekend" ? "Weekend" : `Holiday: ${everyone.name}`
+      const name = locationId ? byLocation.get(locationId) : undefined
+      return name ? `Holiday: ${name}` : null
+    },
+  }
+}
+
 export async function liveStatus(orgId: string, today: Date) {
-  const [leaves, att] = await Promise.all([
+  const [leaves, att, off] = await Promise.all([
     prisma.leaveRequest.findMany({
       where: {
         orgId,
@@ -92,7 +115,17 @@ export async function liveStatus(orgId: string, today: Date) {
       where: { orgId, date: today },
       select: { employeeId: true, checkIn: true, status: true },
     }),
+    daysOffToday(orgId, today),
   ])
+  // Locations only matter when some location has a holiday today
+  const atHolidayLocation = new Map<string, string | null>()
+  if (!off.everyone && off.locationIds.length > 0) {
+    const emps = await prisma.employee.findMany({
+      where: { orgId, locationId: { in: off.locationIds } },
+      select: { id: true, locationId: true },
+    })
+    for (const e of emps) atHolidayLocation.set(e.id, e.locationId)
+  }
   const leaveUntil = new Map<string, Date>()
   for (const l of leaves) {
     const cur = leaveUntil.get(l.employeeId)
@@ -112,7 +145,9 @@ export async function liveStatus(orgId: string, today: Date) {
         ? { status: "wfh", label: "Work from home" }
         : { status: "office", label: "Work from office" }
     }
-            return { status: "pending", label: "Yet to check in" }
+    const reason = off.reason(off.everyone ? null : (atHolidayLocation.get(id) ?? null))
+    if (reason) return { status: "off", label: reason }
+    return { status: "pending", label: "Yet to check in" }
   }
 }
 
