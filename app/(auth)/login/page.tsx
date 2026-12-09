@@ -89,7 +89,7 @@ export default function LoginPage() {
             placeholder="Enter your password"
             labelAction={
               <Link
-                href={form.email ? `/forgot-password?email=${encodeURIComponent(form.email)}` : "/forgot-password"}
+                href="/forgot-password"
                 className="text-sm font-semibold text-brand hover:text-brand-dark"
               >
                 Forgot password?

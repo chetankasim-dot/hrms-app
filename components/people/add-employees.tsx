@@ -385,12 +385,15 @@ export function AddEmployees({
   orgSlug,
   departments,
   locations,
+  initialOpen = null,
 }: {
   orgSlug: string
   departments: string[]
   locations: string[]
+  /** Open a form straight away, e.g. when Home links here with ?add=1 */
+  initialOpen?: null | "add" | "import"
 }) {
-  const [open, setOpen] = useState<null | "add" | "import">(null)
+  const [open, setOpen] = useState<null | "add" | "import">(initialOpen)
   return (
     <>
       <div className="grid grid-cols-2 sm:flex gap-2">

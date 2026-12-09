@@ -11,7 +11,7 @@ export default async function EmployeesDashboardPage({
   searchParams,
 }: {
   params: Promise<{ orgSlug: string }>
-  searchParams: Promise<{ department?: string; location?: string }>
+  searchParams: Promise<{ department?: string; location?: string; add?: string }>
 }) {
   const { orgSlug } = await params
   const sp = await searchParams
@@ -36,7 +36,12 @@ export default async function EmployeesDashboardPage({
           <p className="text-[15px] text-muted mt-1">Headcount, attendance and approvals at a glance.</p>
         </div>
         {ADMIN_ROLES.includes(actor.role) && (
-          <AddEmployees orgSlug={orgSlug} departments={data.departments} locations={data.locations} />
+          <AddEmployees
+            orgSlug={orgSlug}
+            departments={data.departments}
+            locations={data.locations}
+            initialOpen={sp.add === "1" ? "add" : null}
+          />
         )}
       </div>
       <DashboardView data={data} orgSlug={orgSlug} />

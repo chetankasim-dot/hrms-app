@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { format } from "date-fns"
 import { Users, CalendarOff, ClipboardCheck, Briefcase, UserPlus, Upload, ArrowRight } from "lucide-react"
 import { auth } from "@/lib/auth"
 import { getOrg } from "@/lib/tenant"
@@ -8,7 +7,7 @@ import { requireActor } from "@/lib/access"
 import { unscopedPrisma } from "@/lib/prisma"
 import { AgentHome } from "@/components/home/agent-home"
 import { getOrgSettings } from "@/lib/settings"
-import { orgHour, orgToday, DAY_MS } from "@/lib/dates"
+import { orgHour, orgToday, formatDay, DAY_MS } from "@/lib/dates"
 
 const HR_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
 
@@ -17,8 +16,8 @@ function initials(first: string, last: string) {
 }
 
 function dateRange(from: Date, to: Date) {
-  const a = format(from, "d MMM")
-  const b = format(to, "d MMM")
+  const a = formatDay(from)
+  const b = formatDay(to)
   return a === b ? a : `${a} – ${b}`
 }
 
@@ -110,7 +109,7 @@ export default async function OrgHomePage({
             {greeting}, {firstName}
           </h1>
           <p className="text-[15px] text-muted mt-1">
-            {format(new Date(), "EEEE, d MMMM")}
+            {orgToday(timezone).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}
             {overview && overview.pendingCount > 0 && (
               <> · {overview.pendingCount} leave {overview.pendingCount === 1 ? "request needs" : "requests need"} review</>
             )}
@@ -125,7 +124,7 @@ export default async function OrgHomePage({
               <Upload className="h-4 w-4" aria-hidden /> Import
             </Link>
             <Link
-              href={`${base}/people`}
+              href={`${base}/people?add=1`}
               className="h-10 px-4 inline-flex items-center gap-2 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-dark"
             >
               <UserPlus className="h-4 w-4" aria-hidden /> Add employee
@@ -224,7 +223,7 @@ export default async function OrgHomePage({
                         )}
                       </div>
                       <span className="text-xs text-muted whitespace-nowrap">
-                        back after {format(r.toDate, "d MMM")}
+                        back after {formatDay(r.toDate)}
                       </span>
                     </li>
                   ))}
