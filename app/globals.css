@@ -31,6 +31,21 @@
   --font-mono: var(--font-geist-mono);
 }
 
+/* Loading skeletons: soft grey block with a light sweep moving across it */
+@keyframes skeleton-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+.skeleton {
+  background-color: #e9edf2;
+  background-image: linear-gradient(90deg, #e9edf2 0%, #f5f7fa 40%, #e9edf2 80%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-image: none; }
+}
+
 /* In the base layer so component classes (e.g. focus:outline-none) can override these */
 @layer base {
   /* Tailwind v4 makes a bare `border` use the text colour (dark navy).
