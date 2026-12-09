@@ -1,6 +1,11 @@
 import Link from "next/link"
 import { requirePageRole } from "@/lib/access"
 
+// Temporary index until the settings layout (R2) lists every section
+const SECTIONS = [
+  { href: "/settings/users", label: "Users and roles", note: "Change roles, switch accounts on or off, manage invites." },
+]
+
 export default async function Page({ params }: { params: Promise<{ orgSlug: string }> }) {
   const { orgSlug } = await params
   await requirePageRole(orgSlug, ["SUPER_ADMIN", "HR_ADMIN"])
@@ -9,12 +14,20 @@ export default async function Page({ params }: { params: Promise<{ orgSlug: stri
       <div className="flex items-center gap-3">
         <Link href={"/" + orgSlug} className="text-sm text-gray-500 hover:text-black">← Dashboard</Link>
         <span className="text-gray-300">/</span>
-        <span className="text-sm font-medium capitalize">settings</span>
+        <span className="text-sm font-medium">Settings</span>
       </div>
-      <div className="bg-white rounded-xl border p-12 text-center">
-        <h1 className="text-2xl font-bold capitalize mb-2">settings</h1>
-        <p className="text-gray-500">This module is being built. Check back soon.</p>
-      </div>
+      <h1 className="text-2xl font-bold">Settings</h1>
+      <ul className="divide-y rounded-xl border bg-white">
+        {SECTIONS.map((s) => (
+          <li key={s.href}>
+            <Link href={`/${orgSlug}${s.href}`} className="block px-4 py-3 hover:bg-gray-50">
+              <p className="font-medium">{s.label}</p>
+              <p className="text-sm text-gray-500">{s.note}</p>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="text-sm text-gray-400">More sections are being built.</p>
     </div>
   )
 }
