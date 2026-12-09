@@ -189,7 +189,7 @@ export async function executeImport(
     unscopedPrisma.department.findMany({ where: { orgId } }),
     unscopedPrisma.user.findMany({ where: { orgId }, select: { email: true } }),
     unscopedPrisma.employee.findMany({ where: { orgId }, select: { employeeCode: true } }),
-    unscopedPrisma.leaveType.findMany({ where: { orgId } }),
+    unscopedPrisma.leaveType.findMany({ where: { orgId, isActive: true } }),
   ])
 
   const deptMap = new Map(departments.map((d) => [d.name.toLowerCase(), d.id]))

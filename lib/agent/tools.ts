@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client"
 import { subDays, format } from "date-fns"
 import { getOrgSettings } from "@/lib/settings"
 import { orgMonthStart, orgToday, orgYear } from "@/lib/dates"
+import { balancesFor, available } from "@/lib/leave-balances"
 
 export type AgentTool = {
   name: string
@@ -139,31 +140,20 @@ function nameWhere(name: string): Prisma.EmployeeWhereInput {
   }
 }
 
-// Real balances where they exist, otherwise the default allowance, matching the Leave page
-async function balancesOrDefaults(
-  real: { leaveTypeId: string; allocated: number; carried: number; used: number }[],
-  orgId: string
-) {
-  const types = await unscopedPrisma.leaveType.findMany({
-    where: { orgId },
-    select: { id: true, name: true, code: true, daysAllowed: true },
-    orderBy: { name: "asc" },
-  })
-  const byType = new Map(real.map((b) => [b.leaveTypeId, b] as const))
-  return types.map((lt) => {
-    const b = byType.get(lt.id)
-    const allocated = b ? b.allocated : lt.daysAllowed
-    const carried = b ? b.carried : 0
-    const used = b ? b.used : 0
-    return {
-      type: lt.name,
-      code: lt.code,
-      allocated,
-      used,
-      remaining: allocated + carried - used,
-      note: b ? undefined : "default allowance, not applied for yet",
-    }
-  })
+// Balances through the same function as the Leave page and the profile page,
+// so all three show the same numbers (missing rows are created, carry forward applied)
+async function leaveBalancesFor(orgId: string, employeeId: string, year: number) {
+  const rows = await balancesFor(orgId, employeeId, year)
+  return rows.map((b) => ({
+    type: b.isActive ? b.name : `${b.name} (archived)`,
+    code: b.code,
+    allocated: b.allocated,
+    adjustedByHr: b.adjusted,
+    carriedForward: b.carried,
+    used: b.used,
+    pending: b.pending,
+    remaining: available(b),
+  }))
 }
 
 export async function executeTool(
@@ -273,9 +263,6 @@ export async function executeTool(
           user: { select: { name: true, email: true } },
           department: { select: { name: true } },
           manager: { include: { user: { select: { name: true } } } },
-          leaveBalances: {
-            where: { year: orgYear(timezone) },
-          },
         },
       })
       if (!employee) return { error: "Employee not found" }
@@ -301,7 +288,7 @@ export async function executeTool(
       return {
         ...base,
         email: employee.user.email,
-        leaveBalances: await balancesOrDefaults(employee.leaveBalances, orgId),
+        leaveBalances: await leaveBalancesFor(orgId, employee.id, orgYear(timezone)),
       }
     }
 
@@ -372,11 +359,6 @@ export async function executeTool(
 
       const employee = await unscopedPrisma.employee.findFirst({
         where,
-        include: {
-          leaveBalances: {
-            where: { year: orgYear(timezone) },
-          },
-        },
       })
       if (!employee) {
         return {
@@ -388,7 +370,7 @@ export async function executeTool(
       return {
         employee: `${employee.firstName} ${employee.lastName}`.trim(),
         year: orgYear(timezone),
-        balances: await balancesOrDefaults(employee.leaveBalances, orgId),
+        balances: await leaveBalancesFor(orgId, employee.id, orgYear(timezone)),
       }
     }
 

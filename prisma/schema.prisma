@@ -269,6 +269,7 @@ model LeaveType {
   maxCarry     Float?
   isPaid       Boolean        @default(true)
   color        String?
+  isActive     Boolean        @default(true) // archived types stay for old requests and balances
   balances     LeaveBalance[]
   requests     LeaveRequest[]
   org          Organization   @relation(fields: [orgId], references: [id])
@@ -287,6 +288,7 @@ model LeaveBalance {
   used        Float     @default(0)
   pending     Float     @default(0)
   carried     Float     @default(0)
+  adjusted    Float     @default(0) // HR adjustments, kept apart so a new allowance does not wipe them
   employee    Employee  @relation(fields: [employeeId], references: [id])
   leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
 

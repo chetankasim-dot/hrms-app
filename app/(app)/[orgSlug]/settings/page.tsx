@@ -4,6 +4,7 @@ import { requirePageRole } from "@/lib/access"
 // Temporary index until the settings layout (R2) lists every section
 const SECTIONS = [
   { href: "/settings/users", label: "Users and roles", note: "Change roles, switch accounts on or off, manage invites." },
+  { href: "/settings/leave", label: "Leave policy", note: "Leave types, days per year, carry forward." },
 ]
 
 export default async function Page({ params }: { params: Promise<{ orgSlug: string }> }) {
