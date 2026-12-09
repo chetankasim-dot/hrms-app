@@ -50,9 +50,8 @@ export default async function AppLayout({
         userName={user?.name ?? user?.email ?? "User"}
         userEmail={user?.email ?? ""}
         role={actor.role}
-        unread={unread}
       />
-      <Topbar orgSlug={orgSlug} orgName={org.name} />
+      <Topbar orgSlug={orgSlug} orgName={org.name} unread={unread} />
       <main className="pl-56 pt-12">
         <div className="px-6 py-6 max-w-6xl">
           {children}
