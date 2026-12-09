@@ -1,5 +1,6 @@
 import Link from "next/link"
 import { requirePageRole } from "@/lib/access"
+import { CHAT_RETENTION_DAYS } from "@/lib/agent/conversations"
 
 // Temporary index until the settings layout (R2) lists every section
 const SECTIONS = [
@@ -29,6 +30,13 @@ export default async function Page({ params }: { params: Promise<{ orgSlug: stri
           </li>
         ))}
       </ul>
+      <div className="rounded-xl border bg-white px-4 py-3">
+        <p className="font-medium">HR assistant chats</p>
+        <p className="text-sm text-gray-500">
+          Each person&apos;s chats are visible only to them, admins included. A chat is deleted {CHAT_RETENTION_DAYS} days after
+          its last message. Only questions and answers are kept, not the data the assistant looked up.
+        </p>
+      </div>
       <p className="text-sm text-gray-400">More sections are being built.</p>
     </div>
   )
