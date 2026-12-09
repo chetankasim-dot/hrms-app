@@ -6,10 +6,11 @@ import { useState, useTransition } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
-  Users, Briefcase, CalendarOff, Clock, Check, Cake, PartyPopper, Sparkles, ArrowUp, Inbox, ChevronDown,
+  Users, Briefcase, CalendarOff, Clock, Check, Cake, PartyPopper, Sparkles, ArrowUp, Inbox, ChevronDown, X,
 } from "lucide-react"
 import type { DashboardData } from "@/server/employees-dashboard"
 import { approveItem } from "@/server/actions/dashboard"
+import { rejectTimesheet } from "@/server/actions/timesheet-review"
 
 /* ---------- Tabs (used by people/layout.tsx) ---------- */
 
@@ -234,15 +235,27 @@ function ApprovalsInbox({
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState("")
+  const [rejectingKey, setRejectingKey] = useState<string | null>(null)
+  const [reason, setReason] = useState("")
 
   function approve(a: DashboardData["approvals"][number]) {
     setError("")
     startTransition(async () => {
-      try {
-        await approveItem(a.kind, a.id, orgSlug)
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed")
+      const res = await approveItem(a.kind, a.id, orgSlug)
+      if (!res.ok) setError(res.message ?? "Failed")
+    })
+  }
+
+  function sendBack(a: DashboardData["approvals"][number]) {
+    setError("")
+    startTransition(async () => {
+      const res = await rejectTimesheet(orgSlug, a.id, reason)
+      if (!res.ok) {
+        setError(res.message ?? "Could not send the timesheet back")
+        return
       }
+      setRejectingKey(null)
+      setReason("")
     })
   }
 
@@ -265,29 +278,75 @@ function ApprovalsInbox({
         <Empty>Nothing pending. You&apos;re all caught up.</Empty>
       ) : (
         <ul className="-my-1 divide-y divide-line">
-          {items.map((a) => (
-            <li key={a.kind + a.id} className="flex items-center gap-3 py-3">
-              <span className="h-9 w-9 rounded-full bg-page text-ink text-xs font-bold flex items-center justify-center flex-shrink-0">
-                {initialsOf(a.employeeName)}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-ink truncate">{a.employeeName}</p>
-                <p className="text-xs text-muted truncate">
-                  <span className="font-medium text-brand">{a.kind}</span> · {a.detail}
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => approve(a)}
-                className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-dark disabled:opacity-60 flex-shrink-0"
-              >
-                <Check className="h-4 w-4" aria-hidden />
-                <span className="hidden sm:inline">Approve</span>
-                <span className="sr-only sm:hidden">Approve {a.employeeName}</span>
-              </button>
-            </li>
-          ))}
+          {items.map((a) => {
+            const k = a.kind + a.id
+            return (
+              <li key={k} className="py-3">
+                <div className="flex items-center gap-3">
+                  <span className="h-9 w-9 rounded-full bg-page text-ink text-xs font-bold flex items-center justify-center flex-shrink-0">
+                    {initialsOf(a.employeeName)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-ink truncate">{a.employeeName}</p>
+                    <p className="text-xs text-muted truncate">
+                      <span className="font-medium text-brand">{a.kind}</span> · {a.detail}
+                    </p>
+                  </div>
+                  <div className="flex flex-shrink-0 gap-2">
+                    {a.kind === "Timesheet" && (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => {
+                          setRejectingKey(rejectingKey === k ? null : k)
+                          setReason("")
+                        }}
+                        className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+                      >
+                        {rejectingKey === k ? <X className="h-4 w-4" aria-hidden /> : null}
+                        <span className={rejectingKey === k ? "hidden sm:inline" : ""}>
+                          {rejectingKey === k ? "Cancel" : "Reject"}
+                        </span>
+                        {rejectingKey === k && <span className="sr-only sm:hidden">Cancel</span>}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={() => approve(a)}
+                      className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-dark disabled:opacity-60"
+                    >
+                      <Check className="h-4 w-4" aria-hidden />
+                      <span className="hidden sm:inline">Approve</span>
+                      <span className="sr-only sm:hidden">Approve {a.employeeName}</span>
+                    </button>
+                  </div>
+                </div>
+                {rejectingKey === k && (
+                  <div className="mt-3 flex flex-col sm:flex-row gap-2 sm:pl-12">
+                    <label htmlFor={`reason-${k}`} className="sr-only">Reason for sending back</label>
+                    <input
+                      id={`reason-${k}`}
+                      value={reason}
+                      onChange={(e) => setReason(e.target.value)}
+                      maxLength={500}
+                      placeholder="Why is it being sent back? The employee will see this."
+                      className="h-10 min-w-0 flex-1 rounded-lg border border-red-200 bg-white px-3 text-sm text-ink focus:border-red-400 focus:outline-none focus:ring-2 focus:ring-red-100"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      disabled={pending || reason.trim().length < 3}
+                      onClick={() => sendBack(a)}
+                      className="h-10 px-4 rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60"
+                    >
+                      Send back
+                    </button>
+                  </div>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
     </Panel>
@@ -483,7 +542,13 @@ function AskHrAi({ orgSlug }: { orgSlug: string }) {
       )}
       {answer && (
         <div className="prose prose-sm mt-3 max-h-72 max-w-none overflow-y-auto rounded-xl border border-line p-4 text-ink [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left">
-          <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ img: () => null }}>
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              img: () => null,
+              a: ({ children }) => <span>{children}</span>,
+            }}
+          >
             {answer}
           </ReactMarkdown>
         </div>

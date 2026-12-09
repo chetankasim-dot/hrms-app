@@ -48,7 +48,9 @@ const TEMPLATE =
   "EmployeeID,First Name,Last Name,Email ID,Location,Department,Title,Date of joining,Other Email,Reporting To,Birth Date,Employee Type,Gender,Level,Phone,Employee Role,Company Name,Work From Home,Work Location,Shift Timings,Service Line,Service Region,Marital Status,AbouMe\n" +
   "9001,Asha,Verma,asha.verma@example.com,Bangalore,Accounting,Associate,09-Mar-2026,,,15-Jun-1995,Permanent,Female,Level 1,,Team member,Valenta AI Pvt Ltd,Hybrid,Bangalore,9:00 AM To 6:00 PM,,,,\n"
 
-const CHUNK = 100
+const CHUNK = 100 // the real import saves in batches of this size
+const MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB is far more than 500 rows need
+const MAX_ROWS = 500
 const inputCls =
   "w-full h-11 rounded-lg border border-gray-300 bg-white px-3 text-[15px] text-ink placeholder:text-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
 const primaryBtn =
@@ -256,6 +258,10 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
     setReport(null)
     setRows([])
     setDone(false)
+    if (file.size > MAX_FILE_BYTES) {
+      setMessage("That file is larger than 5 MB. Remove extra columns or split it into parts.")
+      return
+    }
     try {
       let grid: unknown[][]
       if (file.name.toLowerCase().endsWith(".csv")) {
@@ -270,10 +276,19 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
         return
       }
       if (parsed.rows.length === 0) { setMessage("No data rows found"); return }
-      if (parsed.rows.length > 500) { setMessage("Maximum 500 rows per file. Split the file and upload it in parts."); return }
+      if (parsed.rows.length > MAX_ROWS) {
+        setMessage(`Maximum ${MAX_ROWS} rows per file. Split the file and upload it in parts.`)
+        return
+      }
       setRows(parsed.rows)
+      // The check is one call for the whole file (500 rows at most). It saves nothing, so a
+      // later batch could not see an earlier one: managers, duplicate emails and the seat
+      // limit have to be judged across all rows together.
       start(async () => {
-        setReport(await importEmployees(orgSlug, parsed.rows, true))
+        setProgress(`Checking ${parsed.rows.length} rows...`)
+        const res = await importEmployees(orgSlug, parsed.rows, true)
+        setProgress("")
+        setReport(res)
       })
     } catch {
       setMessage("Could not read that file. Use an .xlsx or .csv file.")
@@ -282,6 +297,8 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
 
   function doImport() {
     start(async () => {
+      // The real import runs in batches. Each batch is saved before the next one starts,
+      // so later batches can see earlier ones.
       let ok = 0
       const errs: { row: number; message: string }[] = []
       for (let s = 0; s < rows.length; s += CHUNK) {
@@ -309,6 +326,7 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
           Required: First Name, Last Name, Email ID, Title, Department, Location, Date of joining. Everything else is optional:
           EmployeeID, Reporting To (email or employee ID), Birth Date, Employee Type, Gender, Level, Phone, Other Email and the rest of the Zoho People columns.
           Dates can be 2026-03-09 or 09-Mar-2026. New departments and locations are created automatically. The Employee Status column is ignored.
+          Files up to 5 MB and 500 rows. Format the Phone and Employee ID columns as Text in Excel to keep leading zeros.
         </div>
         <button type="button" onClick={downloadTemplate} className="mt-3 inline-flex items-center gap-1.5 font-semibold text-brand hover:text-brand-dark">
           <Download className="h-4 w-4" aria-hidden /> Download template (CSV)

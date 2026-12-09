@@ -24,6 +24,40 @@ const fmtDay = (d: Date) =>
 const fullName = (e: { firstName: string; lastName: string; displayName: string | null }) =>
   e.displayName ?? `${e.firstName} ${e.lastName}`.trim()
 
+// Search by words: "Sonu Goyal" finds Sonu (first name) and Goyal (last name).
+// Every word must match something: a name, role, code or department.
+function searchWhere(q: string): Prisma.EmployeeWhereInput {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 5)
+  return {
+    AND: words.map((w) => ({
+      OR: [
+        { firstName: { contains: w, mode: ci } },
+        { lastName: { contains: w, mode: ci } },
+        { designation: { contains: w, mode: ci } },
+        { employeeCode: { contains: w, mode: ci } },
+        { department: { name: { contains: w, mode: ci } } },
+      ],
+    })),
+  }
+}
+
+// Name suggestions while typing. Only the details every colleague already sees in the Directory.
+export async function suggestPeople(orgId: string, q: string) {
+  const text = q.trim()
+  if (text.length < 2) return []
+  const people = await prisma.employee.findMany({
+    where: { orgId, status: { in: [...ACTIVE_STATUSES] }, ...searchWhere(text) },
+    select: { id: true, firstName: true, lastName: true, displayName: true, designation: true },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+    take: 8,
+  })
+  return people.map((p) => ({
+    id: p.id,
+    name: fullName(p),
+    designation: p.designation ?? "No designation",
+  }))
+}
+
 async function requireOrg(orgSlug: string, _viewer?: Viewer, roles?: Role[]) {
   const actor = await requireActor(orgSlug, roles)
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
@@ -74,7 +108,7 @@ export async function liveStatus(orgId: string, today: Date) {
         ? { status: "wfh", label: "Work from home" }
         : { status: "office", label: "Work from office" }
     }
-    return { status: "pending", label: "Yet to check in" }
+            return { status: "pending", label: "Yet to check in" }
   }
 }
 
@@ -129,17 +163,7 @@ export async function getDirectory(
     orgId: org.id,
     status: ex ? "SEPARATED" : { in: [...ACTIVE_STATUSES] },
     ...scopeFilter(f),
-    ...(f.q
-      ? {
-          OR: [
-            { firstName: { contains: f.q, mode: ci } },
-            { lastName: { contains: f.q, mode: ci } },
-            { designation: { contains: f.q, mode: ci } },
-            { employeeCode: { contains: f.q, mode: ci } },
-            { department: { name: { contains: f.q, mode: ci } } },
-          ],
-        }
-      : {}),
+    ...(f.q ? searchWhere(f.q) : {}),
   }
 
   const [people, statusOf, depts, locs, exCount, activeCount] = await Promise.all([
@@ -198,7 +222,7 @@ export type ApprovalRow = {
 }
 
 export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: string) {
-      const actor = await requireActor(orgSlug, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
+  const actor = await requireActor(orgSlug, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
   if (!org) throw new Error("Not found")
   // A plain manager only sees requests from their direct reports
@@ -209,13 +233,13 @@ export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: st
 
   const [leaves, sheets] = await Promise.all([
     prisma.leaveRequest.findMany({
-            where: { orgId: org.id, status: "PENDING", ...approvalScope },
+      where: { orgId: org.id, status: "PENDING", ...approvalScope },
       include: { employee: true, leaveType: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
       take: 50,
     }),
     prisma.timesheet.findMany({
-            where: { orgId: org.id, status: SUBMITTED, ...approvalScope },
+      where: { orgId: org.id, status: SUBMITTED, ...approvalScope },
       include: { employee: true },
       orderBy: { createdAt: "asc" },
       take: 50,
@@ -295,12 +319,12 @@ function tenure(from: Date | null, to: Date | null) {
   return `${Math.floor(months / 12)} yr`
 }
 
-export async function getTeamReport(    
+export async function getTeamReport(
   orgSlug: string,
   viewer: Viewer,
   f: { department?: string; location?: string }
 ) {
-    const org = await requireOrg(orgSlug, viewer, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
+  const org = await requireOrg(orgSlug, viewer, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
   const today = todayUTC()
   const yearAgo = new Date(today.getTime() - 365 * DAY)
   const scope = scopeFilter(f)
@@ -337,7 +361,7 @@ export async function getTeamReport(
   }
 
   const alerts: string[] = []
-  if (availability.pending > 0) alerts.push(`${availability.pending} not checked in yet`)
+  if (availability.pending > 0) alerts.push(`${availability.pending} yet to check in`)
   if (stuckSheets > 0) alerts.push(`${stuckSheets} timesheet${stuckSheets === 1 ? "" : "s"} waiting for approval`)
   if (clashes.size > 0) alerts.push(`${clashes.size} leave request${clashes.size === 1 ? "" : "s"} clash with teammates`)
   if (exits.length > 0) alerts.push(`${exits.length} exit${exits.length === 1 ? "" : "s"} in 12 months`)

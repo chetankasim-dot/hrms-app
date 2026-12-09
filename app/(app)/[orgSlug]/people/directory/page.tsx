@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { auth } from "@/lib/auth"
 import { getDirectory, type PersonCard } from "@/server/employees-people"
 import { FilterBar } from "@/components/people/dashboard"
+import { DirectorySearch } from "@/components/people/directory-search"
 
 type SP = { q?: string; view?: string; department?: string; location?: string; status?: string }
 
@@ -86,17 +87,13 @@ export default async function DirectoryPage({
     <div className="space-y-4">
       <FilterBar departments={data.departments} locations={data.locations} />
 
-      <form className="flex gap-2">
-        <input
-          name="q"
-          defaultValue={sp.q ?? ""}
-          placeholder="Search by name, role, code or department"
-          className="w-full rounded-xl border-2 border-brand bg-white px-4 py-2.5 text-sm"
-        />
-        {sp.view && <input type="hidden" name="view" value={sp.view} />}
-        {sp.department && <input type="hidden" name="department" value={sp.department} />}
-        {sp.location && <input type="hidden" name="location" value={sp.location} />}
-      </form>
+      <DirectorySearch
+        orgSlug={orgSlug}
+        defaultValue={sp.q ?? ""}
+        view={sp.view}
+        department={sp.department}
+        location={sp.location}
+      />
 
       <div className="flex gap-6 text-sm">
         {subTabs.map((t) => (
@@ -108,7 +105,7 @@ export default async function DirectoryPage({
             {t.label}
           </Link>
         ))}
-                <Link href={`/${orgSlug}/people/org-chart`} className="text-gray-500">Org chart</Link>
+        <Link href={`/${orgSlug}/people/org-chart`} className="text-gray-500">Org chart</Link>
       </div>
 
       {view !== "ex" && data.pendingCount > 0 && (
