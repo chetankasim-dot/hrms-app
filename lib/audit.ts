@@ -1,0 +1,91 @@
+import "server-only"
+import type { Prisma } from "@prisma/client"
+import type { Actor } from "@/lib/access"
+import { clientIp } from "@/lib/rate-limit"
+import { cleanAuditValue, type AuditFields } from "@/lib/audit-values"
+
+export { changedFields, pickFields, type AuditFields } from "@/lib/audit-values"
+
+// Every action name used in the audit log. The audit log screen offers these as filters.
+export const AUDIT_ACTIONS = {
+  settingsUpdated: "settings.updated",
+  companyUpdated: "company.updated",
+
+  userRoleChanged: "user.role_changed",
+  userDeactivated: "user.deactivated",
+  userReactivated: "user.reactivated",
+  inviteCancelled: "invite.cancelled",
+
+  leaveTypeCreated: "leave_type.created",
+  leaveTypeUpdated: "leave_type.updated",
+  leaveTypeArchived: "leave_type.archived",
+  leaveTypeRestored: "leave_type.restored",
+  leaveBalanceAdjusted: "leave_balance.adjusted",
+
+  holidayCreated: "holiday.created",
+  holidayUpdated: "holiday.updated",
+  holidayDeleted: "holiday.deleted",
+
+  departmentCreated: "department.created",
+  departmentUpdated: "department.updated",
+  departmentDeleted: "department.deleted",
+  locationCreated: "location.created",
+  locationUpdated: "location.updated",
+  locationDeleted: "location.deleted",
+
+  employeeUpdated: "employee.updated",
+  employeeOffboarded: "employee.offboarded",
+  employeeRehired: "employee.rehired",
+  myDetailsUpdated: "my_details.updated",
+
+  announcementCreated: "announcement.created",
+  announcementUpdated: "announcement.updated",
+  announcementDeleted: "announcement.deleted",
+
+  exportCreated: "export.created",
+} as const
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS]
+
+export type AuditEntry = {
+  action: AuditAction
+  entity: string // the table or concept changed, for example "user" or "leave_type"
+  entityId?: string | null
+  // Pass only the fields that matter, never a whole record. pickFields() helps.
+  before?: AuditFields | null
+  after?: AuditFields | null
+}
+
+// The address can be forged by the client when no trusted proxy sets it, so treat it as a hint.
+async function requestIp(): Promise<string | null> {
+  try {
+    const ip = await clientIp()
+    return ip === "unknown" ? null : ip.slice(0, 64)
+  } catch {
+    return null // called outside a request, for example from a script
+  }
+}
+
+/**
+ * Writes one audit log row with the transaction client of the change it records,
+ * so the change and its log entry succeed or fail together.
+ *
+ *   await unscopedPrisma.$transaction(async (tx) => {
+ *     await tx.user.update(...)
+ *     await audit(tx, actor, { action: AUDIT_ACTIONS.userRoleChanged, entity: "user", entityId, before, after })
+ *   })
+ */
+export async function audit(tx: Prisma.TransactionClient, actor: Actor, entry: AuditEntry) {
+  await tx.auditLog.create({
+    data: {
+      orgId: actor.orgId,
+      userId: actor.userId,
+      action: entry.action,
+      entity: entry.entity.slice(0, 60),
+      entityId: entry.entityId ?? null,
+      before: cleanAuditValue(entry.before),
+      after: cleanAuditValue(entry.after),
+      ipAddress: await requestIp(),
+    },
+  })
+}

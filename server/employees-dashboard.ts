@@ -1,6 +1,8 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import type { Prisma } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { formatDay, formatTime, orgMonthStart, orgToday } from "@/lib/dates"
 
 const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
@@ -39,9 +41,10 @@ export async function getEmployeesDashboard(
   const reportScope: Prisma.EmployeeWhereInput =
     actor.role === "MANAGER" ? { managerId: actor.employeeId ?? "none" } : {}
 
+  const { timezone } = await getOrgSettings(org.id)
   const now = new Date()
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
-  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
+  const today = orgToday(timezone, now)
+  const monthStart = orgMonthStart(timezone, now)
   const weekAhead = new Date(today.getTime() + 7 * 86400000)
   const monthAgo = new Date(today.getTime() - 30 * 86400000)
 
@@ -105,7 +108,7 @@ export async function getEmployeesDashboard(
     prisma.location.findMany({ where: { orgId: org.id }, select: { name: true } }),
   ])
 
-  const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+  const fmt = formatDay
 
   return {
     headcount,
@@ -115,7 +118,7 @@ export async function getEmployeesDashboard(
     onLeave,
     onLeaveInMyTeam: onLeaveTeam,
     yetToCheckIn: Math.max(headcount - checkedIn - onLeave, 0),
-    asOf: now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+    asOf: formatTime(now, timezone),
     approvals: [
       ...pendingSheets.map((t) => ({
         id: t.id, employeeName: nameOf(t.employee), kind: "Timesheet" as const, detail: fmt(t.weekStart),
@@ -135,8 +138,12 @@ export async function getEmployeesDashboard(
       birthdays: people
         .filter((p) => {
           if (!p.dateOfBirth) return false
-          const next = new Date(Date.UTC(now.getFullYear(), p.dateOfBirth.getUTCMonth(), p.dateOfBirth.getUTCDate()))
-          return next >= today && next <= weekAhead
+          // Check this year's and next year's date, so early-January birthdays show in late December
+          const dob = p.dateOfBirth
+          return [0, 1].some((add) => {
+            const next = new Date(Date.UTC(today.getUTCFullYear() + add, dob.getUTCMonth(), dob.getUTCDate()))
+            return next >= today && next <= weekAhead
+          })
         })
         .map(nameOf),
       newHires: people.filter((p) => p.joinDate && p.joinDate >= monthAgo).map(nameOf),

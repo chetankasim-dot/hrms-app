@@ -1,5 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { AGENT_TOOLS, executeTool } from "./tools"
+import { getOrgSettings } from "@/lib/settings"
+import { isoDay, orgToday } from "@/lib/dates"
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
@@ -40,7 +42,8 @@ export async function* runAgent(
   userId?: string,
   userRole?: string
 ): AsyncGenerator<StreamEvent> {
-  const today = new Date().toISOString().slice(0, 10)
+  const { timezone } = await getOrgSettings(orgId)
+  const today = isoDay(orgToday(timezone))
   const systemPrompt = SYSTEM_PROMPT
     .replace(/{ORG_NAME}/g, orgName)
     .replace(/{TODAY}/g, today)
