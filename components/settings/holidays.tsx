@@ -27,7 +27,7 @@ type Props = {
 }
 
 const input = "mt-1 w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm"
-const btn = "rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+const btn = "rounded-md bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
 // Monday first, as people read a week
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
@@ -100,7 +100,7 @@ export function HolidaySettings(p: Props) {
         </div>
       )}
 
-      <section className="rounded-xl border bg-white p-4">
+      <section className="rounded-2xl border border-line bg-white p-4">
         <h2 className="font-semibold">Weekend</h2>
         <p className="text-sm text-gray-500">Days nobody works. Changing this affects leave requested from now on, not requests already made.</p>
         <div className="mt-3 flex flex-wrap gap-2">
@@ -112,7 +112,7 @@ export function HolidaySettings(p: Props) {
                 type="button"
                 aria-pressed={on}
                 onClick={() => setWeekend((w) => (on ? w.filter((x) => x !== d) : [...w, d]))}
-                className={`rounded-full border px-3 py-1 text-sm ${on ? "border-black bg-black text-white" : "border-gray-200 bg-white"}`}
+                className={`rounded-full border px-3 py-1 text-sm ${on ? "border-brand bg-brand text-white" : "border-gray-200 bg-white"}`}
               >
                 {WEEKDAY_NAMES[d].slice(0, 3)}
               </button>
@@ -127,7 +127,7 @@ export function HolidaySettings(p: Props) {
         )}
       </section>
 
-      <section className="rounded-xl border bg-white p-4 space-y-4">
+      <section className="rounded-2xl border border-line bg-white p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-semibold">Holidays in {p.year}</h2>
           <div className="flex items-center gap-2 text-sm">
@@ -181,7 +181,7 @@ export function HolidaySettings(p: Props) {
         )}
       </section>
 
-      <section className="rounded-xl border bg-white p-4 space-y-3">
+      <section className="rounded-2xl border border-line bg-white p-4 space-y-3">
         <div className="flex gap-4 text-sm">
           <button className={mode === "one" ? "font-semibold" : "text-gray-500 underline"} onClick={() => setMode("one")}>Add one</button>
           <button className={mode === "list" ? "font-semibold" : "text-gray-500 underline"} onClick={() => setMode("list")}>Paste a list</button>

@@ -1,4 +1,5 @@
 import { unscopedPrisma } from "@/lib/prisma"
+import { seatUsage } from "@/lib/seats"
 import { cache } from "react"
 import type { Organization, Plan } from "@prisma/client"
 import { getOrgSettings } from "@/lib/settings"
@@ -49,12 +50,8 @@ export function hasFeature(org: Organization, feature: Feature): boolean {
 }
 
 export async function checkSeatLimit(orgId: string) {
-  const [org, current] = await Promise.all([
-    unscopedPrisma.organization.findUnique({ where: { id: orgId }, select: { maxSeats: true } }),
-    unscopedPrisma.user.count({ where: { orgId, isActive: true } }),
-  ])
-  const max = org?.maxSeats ?? 50
-  return { allowed: current < max, current, max }
+  const { used, max } = await seatUsage(unscopedPrisma, orgId)
+  return { allowed: used < max, current: used, max }
 }
 
 export async function checkAIQuota(orgId: string) {

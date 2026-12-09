@@ -23,9 +23,9 @@ function Cards({ cards, orgSlug }: { cards: PersonCard[]; orgSlug: string }) {
         <Link
           key={p.id}
           href={`/${orgSlug}/people/${p.id}`}
-          className="flex items-center gap-3 rounded-xl border bg-white p-4 hover:border-teal-600"
+          className="flex items-center gap-3 rounded-2xl border border-line bg-white p-4 hover:border-brand"
         >
-          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border-2 border-teal-600 bg-teal-50 text-sm font-semibold">
+          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border-2 border-brand bg-brand-tint text-sm font-semibold">
             {p.initials}
           </div>
           <div className="min-w-0">
@@ -101,7 +101,7 @@ export default async function DirectoryPage({
           <Link
             key={t.key}
             href={link({ view: t.key === "all" ? undefined : t.key, status: undefined })}
-            className={view === t.key ? "font-medium text-teal-700" : "text-gray-500"}
+            className={view === t.key ? "font-medium text-brand" : "text-gray-500"}
           >
             {t.label}
           </Link>
@@ -110,7 +110,7 @@ export default async function DirectoryPage({
       </div>
 
       {view !== "ex" && data.pendingCount > 0 && (
-        <div className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm">
+        <div className="rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm">
           {data.pendingCount} {data.pendingCount === 1 ? "person is" : "people are"} yet to check in.{" "}
           {sp.status === "pending" ? (
             <Link href={link({ status: undefined })} className="font-medium underline">Show all</Link>

@@ -1,8 +1,7 @@
 import { redirect, notFound } from "next/navigation"
 import { requireActor, isServiceError, type Actor } from "@/lib/access"
 import { unscopedPrisma } from "@/lib/prisma"
-import { Sidebar } from "@/components/nav/sidebar"
-import { Topbar } from "@/components/nav/topbar"
+import { AppShell } from "@/components/nav/app-shell"
 
 export default async function AppLayout({
   children,
@@ -42,22 +41,16 @@ export default async function AppLayout({
   if (!org) notFound()
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <Sidebar
-        orgSlug={orgSlug}
-        orgName={org.name}
-        plan={org.plan}
-        userName={user?.name ?? user?.email ?? "User"}
-        userEmail={user?.email ?? ""}
-        role={actor.role}
-        unread={unread}
-      />
-      <Topbar orgSlug={orgSlug} orgName={org.name} />
-      <main className="pl-56 pt-12">
-        <div className="px-6 py-6 max-w-6xl">
-          {children}
-        </div>
-      </main>
-    </div>
+    <AppShell
+      orgSlug={orgSlug}
+      orgName={org.name}
+      plan={org.plan}
+      userName={user?.name ?? user?.email ?? "User"}
+      userEmail={user?.email ?? ""}
+      role={actor.role}
+      unread={unread}
+    >
+      {children}
+    </AppShell>
   )
 }

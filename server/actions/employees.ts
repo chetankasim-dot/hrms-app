@@ -3,6 +3,7 @@
 import { z } from "zod"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
+import { seatUsage } from "@/lib/seats"
 import { revalidatePath } from "next/cache"
 import type { EmploymentType, Prisma } from "@prisma/client"
 
@@ -188,13 +189,13 @@ async function runBatch(orgSlug: string, input: unknown[], dryRun: boolean): Pro
   const orgId = org.id
 
   // One query each for the whole batch, instead of one per row
-  const [people, userRows, activeNow] = await Promise.all([
+  const [people, userRows, seats] = await Promise.all([
     unscopedPrisma.employee.findMany({
       where: { orgId },
       select: { id: true, employeeCode: true, user: { select: { email: true } } },
     }),
     unscopedPrisma.user.findMany({ where: { orgId }, select: { email: true } }),
-    unscopedPrisma.employee.count({ where: { orgId, status: { not: "SEPARATED" } } }),
+    seatUsage(unscopedPrisma, orgId),
   ])
 
   const emailTaken = new Set<string>(userRows.map((u) => u.email.toLowerCase()))
@@ -206,7 +207,7 @@ async function runBatch(orgSlug: string, input: unknown[], dryRun: boolean): Pro
       const m = /^EMP(\d+)$/i.exec(p.employeeCode)
       return m ? Math.max(max, parseInt(m[1], 10)) : max
     }, 0) + 1
-  let seatsLeft = org.maxSeats - activeNow
+  let seatsLeft = seats.left
 
   const seen = new Set<string>() // emails accepted earlier in this batch
   const batchCodes = new Set<string>() // employee IDs accepted earlier in this batch
@@ -299,9 +300,7 @@ async function runBatch(orgSlug: string, input: unknown[], dryRun: boolean): Pro
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${orgId}))`
 
         // Count seats and look for duplicates again, now that nobody else can change them
-        const fresh = await tx.organization.findUnique({ where: { id: orgId }, select: { maxSeats: true } })
-        const activeInTx = await tx.employee.count({ where: { orgId, status: { not: "SEPARATED" } } })
-        const allowed = Math.max(0, (fresh?.maxSeats ?? org.maxSeats) - activeInTx)
+        const allowed = (await seatUsage(tx, orgId)).left
 
         let rows = accepted
         if (rows.length > allowed) {

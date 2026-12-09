@@ -65,7 +65,7 @@ export default async function UsersPage({ params }: { params: Promise<{ orgSlug:
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <Link href={`/${orgSlug}/settings`} className="text-sm text-gray-500 hover:text-black">← Settings</Link>
+        <Link href={`/${orgSlug}/settings`} className="text-sm text-gray-500 hover:text-ink">← Settings</Link>
         <span className="text-gray-300">/</span>
         <span className="text-sm font-medium">Users and roles</span>
       </div>

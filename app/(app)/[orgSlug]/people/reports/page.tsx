@@ -5,7 +5,7 @@ import { FilterBar } from "@/components/people/dashboard"
 
 function Card({ title, children, tint }: { title: string; children: React.ReactNode; tint?: boolean }) {
   return (
-    <div className={`rounded-xl border p-4 text-sm ${tint ? "border-teal-600 bg-teal-50" : "bg-white"}`}>
+    <div className={`rounded-xl border p-4 text-sm ${tint ? "border-brand bg-brand-tint" : "bg-white"}`}>
       <div className="mb-3 font-semibold">{title}</div>
       {children}
     </div>

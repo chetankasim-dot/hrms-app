@@ -174,7 +174,7 @@ function TypeForm({
       )}
 
       <div className="sm:col-span-2 flex gap-2">
-        <button type="submit" disabled={pending} className="rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
+        <button type="submit" disabled={pending} className="rounded-md bg-brand px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50">
           {pending ? "Saving…" : submitLabel}
         </button>
         <button type="button" onClick={onCancel} className="px-3 py-1.5 text-sm text-gray-600">Cancel</button>
@@ -219,7 +219,7 @@ export function LeavePolicy({ orgSlug, year, types }: Props) {
         </div>
       )}
 
-      <div className="rounded-xl border bg-white">
+      <div className="rounded-2xl border border-line bg-white">
         <table className="w-full text-sm">
           <thead className="text-left text-xs text-gray-500">
             <tr className="border-b">
@@ -305,7 +305,7 @@ export function LeavePolicy({ orgSlug, year, types }: Props) {
         <button
           type="button"
           onClick={() => { setEditing("new"); setResult(null) }}
-          className="rounded-md bg-black px-3 py-1.5 text-sm font-medium text-white"
+          className="rounded-md bg-brand px-3 py-1.5 text-sm font-medium text-white"
         >
           Add leave type
         </button>

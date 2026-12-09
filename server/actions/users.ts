@@ -6,6 +6,7 @@ import type { Prisma, Role } from "@prisma/client"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor, type Actor } from "@/lib/access"
 import { audit, AUDIT_ACTIONS } from "@/lib/audit"
+import { seatUsage } from "@/lib/seats"
 
 // Who may manage users, and which roles count as "admin" for the one-admin rule
 const MANAGER_ROLES: Role[] = ["SUPER_ADMIN", "HR_ADMIN"]
@@ -137,11 +138,7 @@ export async function setUserActive(orgSlug: string, userId: string, active: boo
         })
       } else {
         // Switching someone back on uses a seat
-        const [org, activeUsers] = await Promise.all([
-          tx.organization.findUnique({ where: { id: actor.orgId }, select: { maxSeats: true } }),
-          tx.user.count({ where: { orgId: actor.orgId, isActive: true } }),
-        ])
-        if (activeUsers >= (org?.maxSeats ?? 50))
+        if ((await seatUsage(tx, actor.orgId)).left === 0)
           throw new UserError("All seats on your plan are in use. Switch someone off or raise the seat limit first.")
       }
 

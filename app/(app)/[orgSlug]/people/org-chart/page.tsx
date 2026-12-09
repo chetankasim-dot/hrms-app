@@ -23,7 +23,7 @@ function Person({ p, openHref, profileHref, selected }: {
   return (
     <div
       className={`flex items-center justify-between gap-2 rounded-xl border p-3 text-sm ${
-        selected ? "border-teal-600 bg-teal-50" : "bg-white hover:border-teal-600"
+        selected ? "border-brand bg-brand-tint" : "bg-white hover:border-brand"
       }`}
     >
       <Link href={hasTeam ? openHref : profileHref} className="flex min-w-0 flex-1 items-center gap-2">
@@ -39,7 +39,7 @@ function Person({ p, openHref, profileHref, selected }: {
       </Link>
       <div className="flex flex-shrink-0 flex-col items-end gap-1">
         {hasTeam && <span className="rounded-md border bg-gray-100 px-2 py-0.5 text-xs">{p.size}</span>}
-        <Link href={profileHref} className="text-xs text-teal-700 underline">Profile</Link>
+        <Link href={profileHref} className="text-xs text-brand underline">Profile</Link>
       </div>
     </div>
   )
@@ -72,7 +72,7 @@ export default async function OrgChartPage({
         <Link href={`/${orgSlug}/people/directory`} className="underline">Directory</Link> › Org chart
       </div>
 
-      <div className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm">
+      <div className="rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm">
         {c.summary}
       </div>
 
@@ -115,7 +115,7 @@ export default async function OrgChartPage({
           <div className="mb-2 text-gray-500">Other top-level people</div>
           <div className="flex flex-wrap gap-2">
             {c.otherRoots.map((r) => (
-              <Link key={r.id} href={`${base}?root=${r.id}`} className="rounded-lg border bg-white px-3 py-1 hover:border-teal-600">
+              <Link key={r.id} href={`${base}?root=${r.id}`} className="rounded-lg border bg-white px-3 py-1 hover:border-brand">
                 {r.name}
               </Link>
             ))}

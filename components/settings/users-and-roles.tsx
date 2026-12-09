@@ -124,7 +124,7 @@ export function UsersAndRoles({ orgSlug, actorRole, users, invites, seatsUsed, m
         </div>
       )}
 
-      <div className="rounded-xl border bg-white">
+      <div className="rounded-2xl border border-line bg-white">
         <div className="flex flex-wrap items-center gap-3 border-b p-3">
           <input
             value={query}
@@ -197,7 +197,7 @@ export function UsersAndRoles({ orgSlug, actorRole, users, invites, seatsUsed, m
         </div>
       </div>
 
-      <div className="rounded-xl border bg-white">
+      <div className="rounded-2xl border border-line bg-white">
         <h2 className="border-b px-4 py-3 text-sm font-semibold">Pending invites ({invites.length})</h2>
         {invites.length === 0 ? (
           <p className="px-4 py-6 text-sm text-gray-400">No invites waiting to be accepted.</p>
@@ -210,7 +210,7 @@ export function UsersAndRoles({ orgSlug, actorRole, users, invites, seatsUsed, m
                   <p className="text-xs text-gray-500">{i.email} · expires {new Date(i.expiresAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</p>
                 </div>
                 {i.employeeId && (
-                  <button disabled={pending} onClick={() => run(() => createInvite(orgSlug, i.employeeId!))} className="text-xs text-teal-700 underline disabled:opacity-50">
+                  <button disabled={pending} onClick={() => run(() => createInvite(orgSlug, i.employeeId!))} className="text-xs text-brand underline disabled:opacity-50">
                     Send a new link
                   </button>
                 )}
@@ -227,7 +227,7 @@ export function UsersAndRoles({ orgSlug, actorRole, users, invites, seatsUsed, m
         )}
       </div>
 
-      <div className="rounded-xl border bg-white">
+      <div className="rounded-2xl border border-line bg-white">
         <h2 className="border-b px-4 py-3 text-sm font-semibold">What each role can do</h2>
         <dl className="divide-y text-sm">
           {ROLE_SUMMARY.map((r) => (

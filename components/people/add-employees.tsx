@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { X, ChevronDown, Download, Upload, UserPlus } from "lucide-react"
 import { addEmployee, importEmployees, type BatchResult, type NewEmployee } from "@/server/actions/employees"
 
 const EMPTY: NewEmployee = {
@@ -50,7 +51,10 @@ const TEMPLATE =
 const CHUNK = 100 // the real import saves in batches of this size
 const MAX_FILE_BYTES = 5 * 1024 * 1024 // 5 MB is far more than 500 rows need
 const MAX_ROWS = 500
-const inputCls = "w-full rounded-lg border bg-white px-3 py-2 text-sm"
+const inputCls =
+  "w-full h-11 rounded-lg border border-gray-300 bg-white px-3 text-[15px] text-ink placeholder:text-gray-400 focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+const primaryBtn =
+  "h-11 px-5 inline-flex items-center justify-center gap-2 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
 
 function cellText(v: unknown): string {
   if (v === null || v === undefined) return ""
@@ -96,13 +100,25 @@ function toRows(grid: unknown[][]) {
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">{title}</h2>
-          <button onClick={onClose} className="text-sm text-gray-500 hover:text-black">Close</button>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-ink/50 sm:p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="flex max-h-[92dvh] w-full sm:max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-line px-5 sm:px-6 py-4">
+          <h2 className="text-lg font-semibold text-ink">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="h-10 w-10 -mr-2 rounded-lg flex items-center justify-center text-muted hover:bg-page hover:text-ink"
+          >
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        {children}
+        <div className="overflow-y-auto px-5 sm:px-6 py-5">{children}</div>
       </div>
     </div>
   )
@@ -111,7 +127,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block text-sm">
-      <span className="mb-1 block text-gray-600">{label}</span>
+      <span className="mb-1.5 block font-semibold text-ink">{label}</span>
       {children}
     </label>
   )
@@ -144,7 +160,7 @@ function AddForm({ orgSlug, departments, locations }: { orgSlug: string; departm
 
   return (
     <form onSubmit={submit} className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-2">
         <Field label="First name *"><input className={inputCls} value={form.firstName} onChange={set("firstName")} required /></Field>
         <Field label="Last name *"><input className={inputCls} value={form.lastName} onChange={set("lastName")} required /></Field>
         <Field label="Work email *"><input type="email" className={inputCls} value={form.email} onChange={set("email")} required /></Field>
@@ -169,12 +185,18 @@ function AddForm({ orgSlug, departments, locations }: { orgSlug: string; departm
       <datalist id="dept-list">{departments.map((d) => <option key={d} value={d} />)}</datalist>
       <datalist id="loc-list">{locations.map((l) => <option key={l} value={l} />)}</datalist>
 
-      <button type="button" onClick={() => setMore((v) => !v)} className="text-sm text-teal-700 underline">
-        {more ? "Hide more details" : "More details"}
+      <button
+        type="button"
+        onClick={() => setMore((v) => !v)}
+        aria-expanded={more}
+        className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-dark"
+      >
+        <ChevronDown className={`h-4 w-4 transition-transform ${more ? "rotate-180" : ""}`} aria-hidden />
+        {more ? "Hide more details" : "More details (optional)"}
       </button>
 
       {more && (
-        <div className="grid gap-3 rounded-xl border bg-gray-50 p-4 sm:grid-cols-2">
+        <div className="grid gap-4 rounded-xl border border-line bg-page p-4 sm:grid-cols-2">
           <Field label="Gender">
             <select className={inputCls} value={form.gender} onChange={set("gender")}>
               <option value="">Not set</option>
@@ -195,22 +217,20 @@ function AddForm({ orgSlug, departments, locations }: { orgSlug: string; departm
           <Field label="Marital status"><input className={inputCls} value={form.maritalStatus} onChange={set("maritalStatus")} /></Field>
           <div className="sm:col-span-2">
             <Field label="About me">
-              <textarea className={inputCls} rows={3} maxLength={2000} value={form.aboutMe} onChange={set("aboutMe")} />
+              <textarea className={`${inputCls} h-auto py-2.5`} rows={3} maxLength={2000} value={form.aboutMe} onChange={set("aboutMe")} />
             </Field>
           </div>
         </div>
       )}
 
-      {message && <div className="text-sm text-red-600">{message}</div>}
-      {added && <div className="text-sm text-green-700">{added}. You can add another.</div>}
+      {message && <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">{message}</div>}
+      {added && <div role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800">{added}. You can add another.</div>}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50"
-      >
-        {pending ? "Saving..." : "Add employee"}
-      </button>
+      <div className="flex justify-end border-t border-line pt-4">
+        <button type="submit" disabled={pending} className={`${primaryBtn} w-full sm:w-auto`}>
+          {pending ? "Saving..." : "Add employee"}
+        </button>
+      </div>
     </form>
   )
 }
@@ -300,40 +320,47 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
 
   return (
     <div className="space-y-4 text-sm">
-      <div className="rounded-lg bg-gray-50 p-3 text-gray-700">
-        <div className="mb-1 font-medium">Columns (first row of the file)</div>
+      <div className="rounded-xl bg-brand-tint p-4 text-ink">
+        <div className="mb-1 font-semibold">Columns (first row of the file)</div>
         <div>
           Required: First Name, Last Name, Email ID, Title, Department, Location, Date of joining. Everything else is optional:
           EmployeeID, Reporting To (email or employee ID), Birth Date, Employee Type, Gender, Level, Phone, Other Email and the rest of the Zoho People columns.
           Dates can be 2026-03-09 or 09-Mar-2026. New departments and locations are created automatically. The Employee Status column is ignored.
           Files up to 5 MB and 500 rows. Format the Phone and Employee ID columns as Text in Excel to keep leading zeros.
         </div>
-        <button onClick={downloadTemplate} className="mt-2 text-teal-700 underline">Download template (CSV)</button>
+        <button type="button" onClick={downloadTemplate} className="mt-3 inline-flex items-center gap-1.5 font-semibold text-brand hover:text-brand-dark">
+          <Download className="h-4 w-4" aria-hidden /> Download template (CSV)
+        </button>
       </div>
 
-      <input
-        type="file"
-        accept=".xlsx,.csv"
-        disabled={pending}
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f) }}
-        className="block w-full text-sm"
-      />
+      <label className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 bg-page px-4 py-8 text-center cursor-pointer hover:border-brand hover:bg-brand-tint transition-colors">
+        <Upload className="h-6 w-6 text-brand" aria-hidden />
+        <span className="font-semibold text-ink">Choose an Excel or CSV file</span>
+        <span className="text-xs text-muted">.xlsx or .csv · up to 500 rows</span>
+        <input
+          type="file"
+          accept=".xlsx,.csv"
+          disabled={pending}
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f) }}
+          className="sr-only"
+        />
+      </label>
 
-      {message && <div className="text-red-600">{message}</div>}
-      {pending && !done && <div className="text-gray-500">{progress || "Working..."}</div>}
+      {message && <div role="alert" className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-red-700">{message}</div>}
+      {pending && !done && <div className="text-muted">{progress || "Working..."}</div>}
 
       {report && !report.ok && <div className="text-red-600">{report.message}</div>}
 
       {report && report.ok && (
         <div className="space-y-2">
-          <div className={done ? "font-medium text-green-700" : "font-medium"}>
+          <div className={done ? "font-semibold text-emerald-700" : "font-semibold text-ink"}>
             {done
               ? `${report.okRows} employee${report.okRows === 1 ? "" : "s"} added`
               : `${report.okRows} of ${rows.length} rows are ready to import`}
             {report.errors.length > 0 && `, ${report.errors.length} with problems`}
           </div>
           {report.errors.length > 0 && (
-            <ul className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900">
+            <ul className="max-h-40 space-y-1 overflow-y-auto rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
               {report.errors.slice(0, 50).map((er, i) => (
                 <li key={i}>Row {er.row}: {er.message}</li>
               ))}
@@ -343,7 +370,7 @@ function ImportPanel({ orgSlug }: { orgSlug: string }) {
             <button
               onClick={doImport}
               disabled={pending || report.okRows === 0}
-              className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 font-medium text-teal-800 disabled:opacity-50"
+              className={`${primaryBtn} w-full sm:w-auto`}
             >
               {pending ? "Importing..." : `Import ${report.okRows} employee${report.okRows === 1 ? "" : "s"}`}
             </button>
@@ -358,22 +385,31 @@ export function AddEmployees({
   orgSlug,
   departments,
   locations,
+  initialOpen = null,
 }: {
   orgSlug: string
   departments: string[]
   locations: string[]
+  /** Open a form straight away, e.g. when Home links here with ?add=1 */
+  initialOpen?: null | "add" | "import"
 }) {
-  const [open, setOpen] = useState<null | "add" | "import">(null)
-  const btn = "rounded-lg border px-4 py-2 text-sm font-medium"
-
+  const [open, setOpen] = useState<null | "add" | "import">(initialOpen)
   return (
     <>
-      <div className="flex gap-2">
-        <button onClick={() => setOpen("add")} className={`${btn} border-teal-600 bg-teal-50 text-teal-800`}>
-          + Add employee
+      <div className="grid grid-cols-2 sm:flex gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen("import")}
+          className="h-10 px-4 inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white text-sm font-semibold text-ink hover:bg-page"
+        >
+          <Upload className="h-4 w-4" aria-hidden /> Import
         </button>
-        <button onClick={() => setOpen("import")} className={`${btn} bg-white text-gray-700`}>
-          Import Excel
+        <button
+          type="button"
+          onClick={() => setOpen("add")}
+          className="h-10 px-4 inline-flex items-center justify-center gap-2 rounded-lg bg-brand text-sm font-semibold text-white hover:bg-brand-dark"
+        >
+          <UserPlus className="h-4 w-4" aria-hidden /> Add employee
         </button>
       </div>
 
