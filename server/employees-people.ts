@@ -1,4 +1,5 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
+import { entitled } from "@/lib/leave-math"
 import type { Prisma } from "@prisma/client"
 import { requireActor } from "@/lib/access"
 import type { Role } from "@prisma/client"
@@ -276,7 +277,7 @@ export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: st
 
   for (const l of leaves) {
     const bal = balances.find((b) => b.employeeId === l.employeeId && b.leaveTypeId === l.leaveTypeId)
-    const left = bal ? bal.allocated + bal.carried - bal.used - l.days : null
+    const left = bal ? entitled(bal) - bal.used - l.days : null
     const clash = clashes.get(l.id)
     const range =
       l.fromDate.getTime() === l.toDate.getTime()

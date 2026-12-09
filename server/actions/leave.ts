@@ -3,6 +3,8 @@
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { notifyEmployee } from "@/lib/notify"
+import { ensureBalances } from "@/lib/leave-balances"
+import { available } from "@/lib/leave-math"
 import { revalidatePath } from "next/cache"
 import type { Prisma, Role } from "@prisma/client"
 
@@ -114,35 +116,17 @@ export async function applyLeave(data: {
 
     const leaveType = await unscopedPrisma.leaveType.findFirst({
       where: { id: data.leaveTypeId, orgId: actor.orgId },
-      select: { id: true },
+      select: { id: true, isActive: true },
     })
     if (!leaveType) throw new UserError("Leave type not found")
+    if (!leaveType.isActive) throw new UserError("This leave type is no longer offered")
 
     const employeeId = actor.employeeId
     const year = from.getUTCFullYear()
 
-    // Create this year's balances the first time they are needed (for example January leave booked in December)
-    const hasBalances = await unscopedPrisma.leaveBalance.count({
-      where: { orgId: actor.orgId, employeeId, year },
-    })
-    if (hasBalances === 0) {
-      const types = await unscopedPrisma.leaveType.findMany({ where: { orgId: actor.orgId } })
-      if (types.length > 0) {
-        await unscopedPrisma.leaveBalance.createMany({
-          data: types.map((lt) => ({
-            orgId: actor.orgId,
-            employeeId,
-            leaveTypeId: lt.id,
-            year,
-            allocated: lt.daysAllowed,
-            used: 0,
-            pending: 0,
-            carried: 0,
-          })),
-          skipDuplicates: true,
-        })
-      }
-    }
+    // Create the year's balances the first time they are needed (for example January leave
+    // booked in December), with any carry forward. Shared with the profile page and the chat.
+    await ensureBalances(unscopedPrisma, actor.orgId, [employeeId], year)
 
     await withRetry(() => unscopedPrisma.$transaction(
       async (tx) => {
@@ -150,8 +134,11 @@ export async function applyLeave(data: {
           where: { orgId: actor.orgId, employeeId, leaveTypeId: leaveType.id, year },
         })
         if (!balance) throw new UserError("No leave balance found")
-        const available = balance.allocated + balance.carried - balance.used - balance.pending
-        if (days > available) throw new UserError("Insufficient balance. Available: " + available + " days")
+        // Checked again inside the transaction in case the type was archived a moment ago
+        const stillOffered = await tx.leaveType.count({ where: { id: leaveType.id, isActive: true } })
+        if (!stillOffered) throw new UserError("This leave type is no longer offered")
+        const left = available(balance)
+        if (days > left) throw new UserError("Insufficient balance. Available: " + left + " days")
 
         const overlap = await tx.leaveRequest.findFirst({
           where: {
