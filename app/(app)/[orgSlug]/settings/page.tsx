@@ -1,20 +1,14 @@
-import Link from "next/link"
-import { requirePageRole } from "@/lib/access"
+import { notFound, redirect } from "next/navigation"
+import { getSettingsActor, visibleGroups } from "@/lib/settings-nav"
 
-export default async function Page({ params }: { params: Promise<{ orgSlug: string }> }) {
+export default async function SettingsIndexPage({
+  params,
+}: {
+  params: Promise<{ orgSlug: string }>
+}) {
   const { orgSlug } = await params
-  await requirePageRole(orgSlug, ["SUPER_ADMIN", "HR_ADMIN"])
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center gap-3">
-        <Link href={"/" + orgSlug} className="text-sm text-gray-500 hover:text-black">← Dashboard</Link>
-        <span className="text-gray-300">/</span>
-        <span className="text-sm font-medium capitalize">settings</span>
-      </div>
-      <div className="bg-white rounded-xl border p-12 text-center">
-        <h1 className="text-2xl font-bold capitalize mb-2">settings</h1>
-        <p className="text-gray-500">This module is being built. Check back soon.</p>
-      </div>
-    </div>
-  )
+  const actor = await getSettingsActor(orgSlug)
+  const first = visibleGroups(actor.role)[0]?.items[0]
+  if (!first) notFound()
+  redirect(`/${orgSlug}/settings${first.href}`)
 }
