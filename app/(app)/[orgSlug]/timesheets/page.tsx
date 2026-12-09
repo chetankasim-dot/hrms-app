@@ -3,6 +3,7 @@ import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { TimesheetsPanel } from "@/components/timesheets/timesheets-panel"
 import { getOrgSettings } from "@/lib/settings"
+import { employeeContext, dayOff, isWorkingDay } from "@/lib/holidays"
 import { orgWeekStart } from "@/lib/dates"
 
 export const metadata = { title: "Timesheets" }
@@ -35,7 +36,7 @@ export default async function TimesheetsPage({
     return <p className="py-20 text-center text-gray-500">No employee record found for your account.</p>
   }
 
-  const { timezone } = await getOrgSettings(actor.orgId)
+  const { timezone, weeklyHours } = await getOrgSettings(actor.orgId)
   const thisMonday = orgWeekStart(timezone).getTime()
   const minWeek = thisMonday - 12 * 7 * DAY
   const maxWeek = thisMonday + 7 * DAY
@@ -70,9 +71,18 @@ export default async function TimesheetsPage({
       ? sheet.status
       : "draft"
 
+  // Weekend columns follow the workspace settings; holidays are labelled and lower the hours
+  // expected this week (weekly hours spread over the workspace's working days)
+  const calendar = await employeeContext(actor.orgId, actor.employeeId, monday, new Date(week + 6 * DAY))
+  const weekendIdx = Array.from({ length: DAYS }, (_, i) => i).filter((i) => calendar.weekend.has(new Date(week + i * DAY).getUTCDay()))
+  const workdaysPerWeek = DAYS - weekendIdx.length
+  const workdaysThisWeek = Array.from({ length: DAYS }, (_, i) => new Date(week + i * DAY)).filter((d) => isWorkingDay(calendar, d)).length
+  const scheduled = workdaysPerWeek > 0 ? Math.round((weeklyHours * workdaysThisWeek) / workdaysPerWeek * 4) / 4 : 0
+
   const dayLabels = Array.from({ length: DAYS }, (_, i) => {
     const d = new Date(week + i * DAY)
-    return `${NAMES[i]} ${d.getUTCDate()}`
+    const off = dayOff(calendar, d)
+    return `${NAMES[i]} ${d.getUTCDate()}${off?.kind === "holiday" ? ` · ${off.name}` : ""}`
   })
 
   return (
@@ -82,6 +92,8 @@ export default async function TimesheetsPage({
       weekStart={iso(week)}
       weekLabel={`Week of ${fmtDay(monday)} to ${fmtDay(new Date(week + 6 * DAY))}`}
       dayLabels={dayLabels}
+      weekendIdx={weekendIdx}
+      scheduled={scheduled}
       status={status}
       initialRows={initialRows}
       prevHref={week > minWeek ? `/${orgSlug}/timesheets?week=${iso(week - 7 * DAY)}` : null}

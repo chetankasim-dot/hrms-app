@@ -4,6 +4,7 @@ import { requireActor } from "@/lib/access"
 import { AttendancePanel } from "@/components/attendance/attendance-panel"
 import { getOrgSettings } from "@/lib/settings"
 import { orgToday } from "@/lib/dates"
+import { employeeContext, dayOff } from "@/lib/holidays"
 
 export const metadata = { title: "Attendance" }
 
@@ -32,7 +33,7 @@ export default async function AttendancePage({
   const mondayIndex = (today.getUTCDay() + 6) % 7          // Monday = 0
   const start = new Date(today.getTime() - (mondayIndex + 21) * DAY)  // four week rows, last row is this week
 
-  const [records, leaves] = await Promise.all([
+  const [records, leaves, calendar] = await Promise.all([
     unscopedPrisma.attendanceRecord.findMany({
       where: { orgId: actor.orgId, employeeId: actor.employeeId, date: { gte: start, lte: today } },
     }),
@@ -46,6 +47,8 @@ export default async function AttendancePage({
       },
       select: { fromDate: true, toDate: true },
     }),
+    // Weekend days from settings, holidays for this person's location and workspace-wide ones
+    employeeContext(actor.orgId, actor.employeeId, start, today),
   ])
 
   const byDate = new Map(records.map((r) => [r.date.getTime(), r]))
@@ -56,13 +59,13 @@ export default async function AttendancePage({
   const days = Array.from({ length: 28 }, (_, i) => {
     const d = new Date(start.getTime() + i * DAY)
     const t = d.getTime()
-    const weekday = (d.getUTCDay() + 6) % 7 < 5
+    const off = dayOff(calendar, d)
     const rec = byDate.get(t)
     const onLeave = leaves.some((l) => l.fromDate.getTime() <= t && l.toDate.getTime() >= t)
 
     let kind: string
     if (t > today.getTime()) kind = "future"
-    else if (!weekday) kind = "weekend"
+    else if (off && !rec?.checkIn) kind = off.kind
     else if (rec?.checkIn) kind = rec.status === "wfh" ? "wfh" : "present"
     else if (onLeave) kind = "leave"
     else if (t === today.getTime()) kind = "today"
@@ -72,7 +75,8 @@ export default async function AttendancePage({
     if (kind === "wfh") wfh++
     if (kind === "missed") missed++
 
-    return { date: d.toISOString().slice(0, 10), num: d.getUTCDate(), kind }
+    const label = off?.kind === "holiday" ? off.name : calendar.optional.get(d.toISOString().slice(0, 10))
+    return { date: d.toISOString().slice(0, 10), num: d.getUTCDate(), kind, label }
   })
 
   const rec = byDate.get(today.getTime())

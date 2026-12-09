@@ -31,6 +31,7 @@ const TOOL_LABELS: Record<string, string> = {
   get_recent_joiners: "Finding recent joiners",
   get_leave_balances: "Checking leave balances",
   get_leave_schedule: "Checking leave schedule",
+  get_holidays: "Checking holidays",
 }
 
 export function AgentHome({ orgName, orgSlug, greeting, firstName }: Props) {

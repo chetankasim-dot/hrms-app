@@ -12,6 +12,8 @@ type Props = {
   weekStart: string
   weekLabel: string
   dayLabels: string[] // seven labels, Monday to Sunday
+  weekendIdx: number[] // columns (0 = Monday) that are the workspace's weekend
+  scheduled: number // hours expected this week, less holidays
   status: "none" | "draft" | "submitted" | "approved"
   initialRows: { project: string; hours: number[] }[]
   prevHref: string | null
@@ -19,7 +21,6 @@ type Props = {
 }
 
 const DAYS = 7
-const SCHEDULED = 40
 const blank = () => new Array<string>(DAYS).fill("")
 
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -48,16 +49,17 @@ export function TimesheetsPanel(p: Props) {
       : [{ project: "", hours: blank() }]
   )
 
-  // Saturday and Sunday stay hidden unless the week already has weekend hours
+  // The workspace's weekend columns stay hidden unless the week already has weekend hours
+  const isWeekend = (i: number) => p.weekendIdx.includes(i)
   const [showWeekend, setShowWeekend] = useState(
-    p.initialRows.some((r) => (r.hours[5] ?? 0) > 0 || (r.hours[6] ?? 0) > 0)
+    p.initialRows.some((r) => p.weekendIdx.some((i) => (r.hours[i] ?? 0) > 0))
   )
-  const visible = showWeekend ? DAYS : 5
-  const weekendHours = rows.reduce((a, r) => a + num(r.hours[5]) + num(r.hours[6]), 0)
+  const shown = (i: number) => showWeekend || !isWeekend(i)
+  const weekendHours = rows.reduce((a, r) => a + p.weekendIdx.reduce((b, i) => b + num(r.hours[i]), 0), 0)
 
   const dayTotals = Array.from({ length: DAYS }, (_, i) => rows.reduce((a, r) => a + num(r.hours[i]), 0))
   const grand = dayTotals.reduce((a, b) => a + b, 0)
-  const pct = Math.min(100, Math.round((grand / SCHEDULED) * 100))
+  const pct = p.scheduled > 0 ? Math.min(100, Math.round((grand / p.scheduled) * 100)) : 0
   const st = STATUS[p.status]
 
   function setProject(i: number, v: string) {
@@ -120,7 +122,7 @@ export function TimesheetsPanel(p: Props) {
           <thead>
             <tr className="text-left text-xs text-gray-500">
               <th className="pb-2 pr-2 font-medium">Project / task</th>
-              {p.dayLabels.slice(0, visible).map((d) => (
+              {p.dayLabels.map((d, i) => shown(i) && (
                 <th key={d} className="w-16 pb-2 text-center font-medium">{d}</th>
               ))}
               <th className="w-14 pb-2 text-center font-medium">Total</th>
@@ -140,7 +142,7 @@ export function TimesheetsPanel(p: Props) {
                     className="w-full rounded-md border border-gray-200 px-2 py-1.5 text-sm disabled:bg-gray-50 disabled:text-gray-500"
                   />
                 </td>
-                {r.hours.slice(0, visible).map((h, d) => (
+                {r.hours.map((h, d) => shown(d) && (
                   <td key={d} className="px-1 py-1">
                     <input
                       type="number"
@@ -166,7 +168,7 @@ export function TimesheetsPanel(p: Props) {
             ))}
             <tr className="border-t">
               <td className="pt-2 font-semibold">Total</td>
-              {dayTotals.slice(0, visible).map((t, i) => (
+              {dayTotals.map((t, i) => shown(i) && (
                 <td key={i} className={`pt-2 text-center font-semibold ${t > 24 ? "text-red-600" : ""}`}>{fmt(t)}</td>
               ))}
               <td className="pt-2 text-center font-semibold">{fmt(grand)}</td>
@@ -188,7 +190,7 @@ export function TimesheetsPanel(p: Props) {
       </div>
 
       <div>
-        <div className="mb-1 text-sm font-medium text-teal-800">{fmt(grand)} of {SCHEDULED} hours scheduled</div>
+        <div className="mb-1 text-sm font-medium text-teal-800">{fmt(grand)} of {fmt(p.scheduled)} hours scheduled</div>
         <div className="h-2.5 overflow-hidden rounded-full bg-gray-200">
           <div className="h-full rounded-full bg-teal-600" style={{ width: pct + "%" }} />
         </div>

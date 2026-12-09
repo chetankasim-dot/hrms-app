@@ -4,6 +4,8 @@ import { subDays, format } from "date-fns"
 import { getOrgSettings } from "@/lib/settings"
 import { orgMonthStart, orgToday, orgYear } from "@/lib/dates"
 import { balancesFor, available } from "@/lib/leave-balances"
+import { loadCalendar, WEEKDAY_NAMES } from "@/lib/holidays"
+import { isoDay } from "@/lib/dates"
 
 export type AgentTool = {
   name: string
@@ -72,6 +74,18 @@ export const AGENT_TOOLS: AgentTool[] = [
       properties: {
         employeeName: { type: "string", description: "Employee name" },
         employeeEmail: { type: "string", description: "Employee email" },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "get_holidays",
+    description: "List upcoming holidays (or holidays in a date range) and the workspace's weekend days. Use for 'when is the next holiday', 'holidays this month', 'is Friday a holiday', 'what is our weekend'. Read-only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Start date, YYYY-MM-DD. Defaults to today." },
+        to: { type: "string", description: "End date, YYYY-MM-DD. Defaults to one year after the start." },
       },
       required: [],
     },
@@ -371,6 +385,42 @@ export async function executeTool(
         employee: `${employee.firstName} ${employee.lastName}`.trim(),
         year: orgYear(timezone),
         balances: await leaveBalancesFor(orgId, employee.id, orgYear(timezone)),
+      }
+    }
+
+    case "get_holidays": {
+      const parse = (v: unknown) => {
+        if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
+        const d = new Date(v + "T00:00:00Z")
+        return isNaN(d.getTime()) ? null : d
+      }
+      const from = parse(input.from) ?? orgToday(timezone)
+      let to = parse(input.to) ?? new Date(from.getTime() + 365 * 86400000)
+      if (to < from) to = from
+      if (to.getTime() - from.getTime() > 2 * 366 * 86400000) to = new Date(from.getTime() + 2 * 366 * 86400000)
+
+      const [cal, me, locations] = await Promise.all([
+        loadCalendar(orgId, from, to),
+        viewerUserId
+          ? unscopedPrisma.employee.findFirst({ where: { orgId, userId: viewerUserId }, select: { locationId: true } })
+          : null,
+        unscopedPrisma.location.findMany({ where: { orgId }, select: { id: true, name: true } }),
+      ])
+      const locName = new Map(locations.map((l) => [l.id, l.name] as const))
+      const myLocation = me?.locationId ?? null
+      return {
+        from: isoDay(from),
+        to: isoDay(to),
+        weekendDays: cal.weekendDays.map((d) => WEEKDAY_NAMES[d]),
+        holidays: cal.holidays.slice(0, 50).map((h) => ({
+          date: h.date,
+          weekday: WEEKDAY_NAMES[new Date(h.date + "T00:00:00Z").getUTCDay()],
+          name: h.name,
+          appliesTo: h.locationId ? `${locName.get(h.locationId) ?? "one location"} only` : "everyone",
+          optional: h.isOptional,
+          appliesToYou: h.locationId === null || h.locationId === myLocation,
+        })),
+        note: "Optional holidays are working days unless the person takes leave.",
       }
     }
 

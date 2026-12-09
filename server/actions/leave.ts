@@ -4,6 +4,7 @@ import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { notifyEmployee } from "@/lib/notify"
 import { ensureBalances } from "@/lib/leave-balances"
+import { employeeContext, workingDays } from "@/lib/holidays"
 import { available } from "@/lib/leave-math"
 import { revalidatePath } from "next/cache"
 import type { Prisma, Role } from "@prisma/client"
@@ -43,16 +44,6 @@ function parseDate(s: string): Date | null {
   const d = new Date(s)
   if (isNaN(d.getTime())) return null
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
-}
-
-// Counts Monday to Friday only
-function workingDays(from: Date, to: Date): number {
-  let n = 0
-  for (let t = from.getTime(); t <= to.getTime(); t += DAY) {
-    const day = new Date(t).getUTCDay()
-    if (day !== 0 && day !== 6) n++
-  }
-  return n
 }
 
 type LeaveRow = { employeeId: string; leaveTypeId: string; fromDate: Date; days: number }
@@ -111,7 +102,10 @@ export async function applyLeave(data: {
     if (from.getUTCFullYear() !== to.getUTCFullYear())
       throw new UserError("Leave cannot span two calendar years. Submit two requests.")
 
-    const days = workingDays(from, to)
+    // Weekend days from the workspace settings, and holidays for this person's location
+    // plus workspace-wide ones. Optional holidays still count as working days.
+    const calendar = await employeeContext(actor.orgId, actor.employeeId, from, to)
+    const days = workingDays(calendar, from, to)
     if (days === 0) throw new UserError("The selected dates have no working days")
 
     const leaveType = await unscopedPrisma.leaveType.findFirst({
