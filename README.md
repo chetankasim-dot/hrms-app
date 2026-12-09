@@ -1,5 +1,15 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Database changes
+
+The database schema is managed with Prisma migrations in `prisma/migrations`. `prisma db push` is no longer used.
+
+- **Changing the schema:** edit `prisma/schema.prisma`, then run `npm run db:migrate -- --name short_description` against a database of your own (a Neon branch or a local PostgreSQL), never the shared one. Commit the new folder under `prisma/migrations` in the same pull request as the code that needs it.
+- **Applying migrations:** `npm run db:deploy` applies migrations that have not run yet. `npm run db:status` shows what has run.
+- **Environment:** migration commands need `DIRECT_URL`, a connection string that does not go through the Neon pooler (the same host without `-pooler`). The app itself only uses `DATABASE_URL`.
+- **Baseline:** `0_init` describes the schema as it was when migrations were introduced. A database that already had those tables is marked as having run it with `npx prisma migrate resolve --applied 0_init`, once per database. Never run `0_init` against a database that already has tables.
+- **Tables owned elsewhere:** `auth_users`, `clients`, `document_comments`, `documents`, `partners`, `password_reset_tokens`, `team_members`, `tenders` and `workspaces` are in the schema but not used by this app. Leave them in the schema so Prisma never proposes dropping them.
+
 ## Getting Started
 
 First, run the development server:

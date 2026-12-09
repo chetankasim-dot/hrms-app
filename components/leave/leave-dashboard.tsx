@@ -59,6 +59,7 @@ type Props = {
   leaveBalances: LeaveBalance[]
   myRequests: LeaveRequest[]
   pendingRequests: PendingRequest[]
+  year: number // the current year in the workspace's time zone
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
@@ -100,7 +101,7 @@ type Tab = "balances" | "apply" | "history" | "approvals"
 
 export function LeaveDashboard({
   orgId, orgSlug, employeeId, employeeName,
-  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests,
+  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year,
 }: Props) {
   const [tab, setTab] = useState<Tab>("balances")
   const [isPending, startTransition] = useTransition()
@@ -206,7 +207,7 @@ export function LeaveDashboard({
     <div className="space-y-5 max-w-4xl">
       <div>
         <h1 className="text-2xl font-bold">Leave</h1>
-        <p className="text-gray-500 text-sm mt-0.5">{employeeName} · {new Date().getFullYear()}</p>
+        <p className="text-gray-500 text-sm mt-0.5">{employeeName} · {year}</p>
       </div>
 
       {(error || success) && (

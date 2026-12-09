@@ -3,13 +3,15 @@
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { revalidatePath } from "next/cache"
+import { getOrgSettings } from "@/lib/settings"
+import { orgToday } from "@/lib/dates"
 
 export type AttendanceResult = { ok: boolean; message?: string }
 
-// Same "today" rule the dashboard uses, so the numbers agree
-function today() {
-  const n = new Date()
-  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()))
+// Today in the workspace's time zone: the same rule the attendance page and dashboard use
+async function today(orgId: string) {
+  const { timezone } = await getOrgSettings(orgId)
+  return orgToday(timezone)
 }
 
 export async function checkIn(
@@ -21,7 +23,7 @@ export async function checkIn(
     if (!actor.employeeId) return { ok: false, message: "You do not have an employee record" }
     if (mode !== "office" && mode !== "wfh") return { ok: false, message: "Choose office or work from home" }
 
-    const date = today()
+    const date = await today(actor.orgId)
     const existing = await unscopedPrisma.attendanceRecord.findUnique({
       where: { employeeId_date: { employeeId: actor.employeeId, date } },
     })
@@ -50,7 +52,7 @@ export async function checkOut(orgSlug: string): Promise<AttendanceResult> {
     if (!actor.employeeId) return { ok: false, message: "You do not have an employee record" }
 
     const rec = await unscopedPrisma.attendanceRecord.findUnique({
-      where: { employeeId_date: { employeeId: actor.employeeId, date: today() } },
+      where: { employeeId_date: { employeeId: actor.employeeId, date: await today(actor.orgId) } },
     })
     if (!rec?.checkIn) return { ok: false, message: "You have not checked in today" }
     if (rec.checkOut) return { ok: false, message: "You have already checked out today" }

@@ -921,6 +921,7 @@ model AuditLog {
   org       Organization @relation(fields: [orgId], references: [id])
   user      User         @relation(fields: [userId], references: [id])
 
+  @@index([orgId, createdAt])
   @@map("audit_logs")
 }
 

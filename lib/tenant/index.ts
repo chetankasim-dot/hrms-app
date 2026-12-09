@@ -1,6 +1,8 @@
 import { unscopedPrisma } from "@/lib/prisma"
 import { cache } from "react"
 import type { Organization, Plan } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { orgMonthKey } from "@/lib/dates"
 
 export async function resolveOrgFromHost(host: string): Promise<Organization | null> {
   const appBase = process.env.NEXT_PUBLIC_APP_BASE_DOMAIN ?? "localhost:3000"
@@ -66,7 +68,8 @@ export async function checkAIQuota(orgId: string) {
 }
 
 export async function incrementAIUsage(orgId: string, calls = 1) {
-  const period = new Date().toISOString().slice(0, 7)
+  const { timezone } = await getOrgSettings(orgId)
+  const period = orgMonthKey(timezone) // the usage month follows the workspace's calendar
   await Promise.all([
     unscopedPrisma.organization.update({
       where: { id: orgId },

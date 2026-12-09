@@ -1,12 +1,14 @@
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { format, startOfDay, endOfDay } from "date-fns"
+import { format } from "date-fns"
 import { Users, CalendarOff, ClipboardCheck, Briefcase, UserPlus, Upload, ArrowRight } from "lucide-react"
 import { auth } from "@/lib/auth"
 import { getOrg } from "@/lib/tenant"
 import { requireActor } from "@/lib/access"
 import { unscopedPrisma } from "@/lib/prisma"
 import { AgentHome } from "@/components/home/agent-home"
+import { getOrgSettings } from "@/lib/settings"
+import { orgHour, orgToday, DAY_MS } from "@/lib/dates"
 
 const HR_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
 
@@ -21,10 +23,10 @@ function dateRange(from: Date, to: Date) {
 }
 
 /** Company-wide numbers and lists for HR roles. Everything is scoped to this organisation. */
-async function loadOverview(orgId: string) {
-  const now = new Date()
-  const dayStart = startOfDay(now)
-  const dayEnd = endOfDay(now)
+async function loadOverview(orgId: string, today: Date) {
+  // "Today" in the workspace's own time zone (leave dates are stored as calendar days)
+  const dayStart = today
+  const dayEnd = new Date(today.getTime() + DAY_MS - 1)
   const onLeaveToday = {
     orgId,
     status: { in: ["APPROVED", "AUTO_APPROVED"] as ("APPROVED" | "AUTO_APPROVED")[] },
@@ -79,9 +81,10 @@ export default async function OrgHomePage({
 
   const actor = await requireActor(orgSlug)
   const isHR = HR_ROLES.includes(actor.role)
-  const overview = isHR ? await loadOverview(org.id) : null
+  const { timezone } = await getOrgSettings(org.id)
+  const overview = isHR ? await loadOverview(org.id, orgToday(timezone)) : null
 
-  const hour = new Date().getHours()
+  const hour = orgHour(timezone)
   const greeting =
     hour < 12 ? "Good morning" :
     hour < 17 ? "Good afternoon" :

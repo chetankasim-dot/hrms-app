@@ -9,14 +9,13 @@ import {
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { InviteButton } from "@/components/people/invite-button"
+import { getOrgSettings } from "@/lib/settings"
+import { orgToday, orgWeekStart } from "@/lib/dates"
 
 const HR_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
-const DAY = 86400000
-
-function tenure(from: Date | null) {
+function tenure(from: Date | null, today: Date) {
   if (!from) return "-"
-  const now = new Date()
-  const months = Math.max(0, (now.getFullYear() - from.getUTCFullYear()) * 12 + (now.getMonth() - from.getUTCMonth()))
+  const months = Math.max(0, (today.getUTCFullYear() - from.getUTCFullYear()) * 12 + (today.getUTCMonth() - from.getUTCMonth()))
   if (months < 1) return "< 1 mo"
   if (months < 12) return `${months} mo`
   const y = Math.floor(months / 12)
@@ -103,6 +102,10 @@ export default async function EmployeeProfilePage({
     notFound()
   }
 
+  const { timezone } = await getOrgSettings(actor.orgId)
+  const today = orgToday(timezone)
+  const year = today.getUTCFullYear()
+
   const employee = await unscopedPrisma.employee.findFirst({
     where: { id, orgId: actor.orgId },
     include: {
@@ -116,7 +119,7 @@ export default async function EmployeeProfilePage({
       },
       leaveBalances: {
         include: { leaveType: { select: { name: true, code: true } } },
-        where: { year: new Date().getFullYear() },
+        where: { year },
       },
     },
   })
@@ -139,14 +142,12 @@ export default async function EmployeeProfilePage({
     : []
 
   // Numbers for the stat cards, only loaded when the viewer may see them
-  const now = new Date()
-  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
-  const thisMonday = new Date(todayUTC - ((new Date(todayUTC).getUTCDay() + 6) % 7) * DAY)
+  const monthStart = new Date(Date.UTC(year, today.getUTCMonth(), 1))
+  const thisMonday = orgWeekStart(timezone)
 
   const presentDays = canSeePrivate
     ? await unscopedPrisma.attendanceRecord.count({
-        where: { orgId: actor.orgId, employeeId: employee.id, date: { gte: monthStart, lte: new Date(todayUTC) }, checkIn: { not: null } },
+        where: { orgId: actor.orgId, employeeId: employee.id, date: { gte: monthStart, lte: today }, checkIn: { not: null } },
       })
     : 0
   const sheet = canSeePrivate
@@ -184,7 +185,7 @@ export default async function EmployeeProfilePage({
     { label: "Leave left", value: String(leaveLeft), sub: "days this year", icon: CalendarOff },
     { label: "Hours this week", value: String(sheet?.totalHours ?? 0), sub: "of 40 scheduled", icon: Timer },
     { label: "Present", value: String(presentDays), sub: "days this month", icon: CalendarCheck },
-    { label: "Tenure", value: tenure(employee.joinDate), sub: "with the company", icon: Hourglass },
+    { label: "Tenure", value: tenure(employee.joinDate, today), sub: "with the company", icon: Hourglass },
   ]
 
   return (
@@ -326,7 +327,7 @@ export default async function EmployeeProfilePage({
           )}
 
           {canSeePrivate && (
-            <Card title="Leave balances" note={String(new Date().getFullYear())}>
+            <Card title="Leave balances" note={String(year)}>
               {balancesToShow.length === 0 ? (
                 <p className="text-sm text-muted">No leave types are set up yet.</p>
               ) : (
