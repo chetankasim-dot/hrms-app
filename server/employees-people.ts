@@ -2,6 +2,8 @@ import { unscopedPrisma as prisma } from "@/lib/prisma"
 import type { Prisma } from "@prisma/client"
 import { requireActor } from "@/lib/access"
 import type { Role } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { orgToday } from "@/lib/dates"
 
 export type Viewer = { userId?: string | null; orgId?: string | null }
 export type LiveStatus = "office" | "wfh" | "leave" | "pending" | "exited"
@@ -13,9 +15,10 @@ const DAY = 86400000
 const ACTIVE_STATUSES = ["ACTIVE", "ON_LEAVE", "NOTICE_PERIOD"] as const
 const ci = "insensitive" as const
 
-function todayUTC() {
-  const n = new Date()
-  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()))
+// Today in the workspace's time zone, as midnight UTC
+async function todayFor(orgId: string) {
+  const { timezone } = await getOrgSettings(orgId)
+  return orgToday(timezone)
 }
 
 const fmtDay = (d: Date) =>
@@ -156,7 +159,7 @@ export async function getDirectory(
   f: { q?: string; view?: string; department?: string; location?: string; status?: string }
 ) {
   const org = await requireOrg(orgSlug, viewer)
-  const today = todayUTC()
+  const today = await todayFor(org.id)
   const ex = f.view === "ex"
 
   const where: Prisma.EmployeeWhereInput = {
@@ -228,7 +231,7 @@ export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: st
   // A plain manager only sees requests from their direct reports
   const approvalScope =
     actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId ?? "none" } } : {}
-  const today = todayUTC()
+  const today = await todayFor(org.id)
   const year = today.getUTCFullYear()
 
   const [leaves, sheets] = await Promise.all([
@@ -325,7 +328,7 @@ export async function getTeamReport(
   f: { department?: string; location?: string }
 ) {
   const org = await requireOrg(orgSlug, viewer, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
-  const today = todayUTC()
+  const today = await todayFor(org.id)
   const yearAgo = new Date(today.getTime() - 365 * DAY)
   const scope = scopeFilter(f)
   const empWhere: Prisma.EmployeeWhereInput = { orgId: org.id, status: { in: [...ACTIVE_STATUSES] }, ...scope }
@@ -403,7 +406,7 @@ export async function getOrgChart(
   sel: { root?: string; path?: string }
 ) {
   const org = await requireOrg(orgSlug, viewer)
-  const today = todayUTC()
+  const today = await todayFor(org.id)
 
   const [emps, statusOf] = await Promise.all([
     prisma.employee.findMany({
