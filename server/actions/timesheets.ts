@@ -3,6 +3,8 @@
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { revalidatePath } from "next/cache"
+import { getOrgSettings } from "@/lib/settings"
+import { orgWeekStart } from "@/lib/dates"
 
 export type TimesheetRow = { project: string; hours: number[] } // 7 numbers, Monday to Sunday
 export type TimesheetResult = { ok: boolean; message?: string }
@@ -32,9 +34,8 @@ export async function saveTimesheet(
     const monday = parseMonday(weekStart)
     if (!monday) return { ok: false, message: "Invalid week" }
 
-    const now = new Date()
-    const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-    const thisMonday = todayUTC - ((new Date(todayUTC).getUTCDay() + 6) % 7) * DAY
+    const { timezone } = await getOrgSettings(actor.orgId)
+    const thisMonday = orgWeekStart(timezone).getTime()
     if (monday.getTime() > thisMonday + 7 * DAY) return { ok: false, message: "That week is too far ahead" }
     if (monday.getTime() < thisMonday - 12 * 7 * DAY) return { ok: false, message: "That week is too old to edit" }
 

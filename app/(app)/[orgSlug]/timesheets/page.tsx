@@ -2,6 +2,8 @@ import { notFound } from "next/navigation"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { TimesheetsPanel } from "@/components/timesheets/timesheets-panel"
+import { getOrgSettings } from "@/lib/settings"
+import { orgWeekStart } from "@/lib/dates"
 
 export const metadata = { title: "Timesheets" }
 
@@ -33,9 +35,8 @@ export default async function TimesheetsPage({
     return <p className="py-20 text-center text-gray-500">No employee record found for your account.</p>
   }
 
-  const now = new Date()
-  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const thisMonday = todayUTC - ((new Date(todayUTC).getUTCDay() + 6) % 7) * DAY
+  const { timezone } = await getOrgSettings(actor.orgId)
+  const thisMonday = orgWeekStart(timezone).getTime()
   const minWeek = thisMonday - 12 * 7 * DAY
   const maxWeek = thisMonday + 7 * DAY
 

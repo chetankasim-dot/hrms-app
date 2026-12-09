@@ -1,6 +1,8 @@
 import { unscopedPrisma } from "@/lib/prisma"
 import type { Prisma } from "@prisma/client"
-import { subDays, format, startOfMonth } from "date-fns"
+import { subDays, format } from "date-fns"
+import { getOrgSettings } from "@/lib/settings"
+import { orgMonthStart, orgToday, orgYear } from "@/lib/dates"
 
 export type AgentTool = {
   name: string
@@ -172,6 +174,8 @@ export async function executeTool(
   viewerRole?: string
 ): Promise<unknown> {
   const isStaff = !!viewerRole && viewerRole !== "EMPLOYEE"
+  // "Today" and "this year" follow the workspace's time zone
+  const { timezone } = await getOrgSettings(orgId)
 
   // Worked out once, and only if a tool needs it
   let accessCache: Access | null = null
@@ -193,7 +197,7 @@ export async function executeTool(
           where: {
             orgId,
             status: "ACTIVE",
-            joinDate: { gte: startOfMonth(new Date()) },
+            joinDate: { gte: orgMonthStart(timezone) },
           },
         }),
       ])
@@ -270,7 +274,7 @@ export async function executeTool(
           department: { select: { name: true } },
           manager: { include: { user: { select: { name: true } } } },
           leaveBalances: {
-            where: { year: new Date().getFullYear() },
+            where: { year: orgYear(timezone) },
           },
         },
       })
@@ -370,7 +374,7 @@ export async function executeTool(
         where,
         include: {
           leaveBalances: {
-            where: { year: new Date().getFullYear() },
+            where: { year: orgYear(timezone) },
           },
         },
       })
@@ -383,7 +387,7 @@ export async function executeTool(
       }
       return {
         employee: `${employee.firstName} ${employee.lastName}`.trim(),
-        year: new Date().getFullYear(),
+        year: orgYear(timezone),
         balances: await balancesOrDefaults(employee.leaveBalances, orgId),
       }
     }
@@ -396,8 +400,7 @@ export async function executeTool(
         scope?: string
       }
 
-      const now = new Date()
-      const todayUTC = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+      const todayUTC = orgToday(timezone)
       const parse = (s?: string) => {
         if (!s) return null
         const d = new Date(`${s}T00:00:00Z`)

@@ -2,6 +2,8 @@ import { notFound } from "next/navigation"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { AttendancePanel } from "@/components/attendance/attendance-panel"
+import { getOrgSettings } from "@/lib/settings"
+import { orgToday } from "@/lib/dates"
 
 export const metadata = { title: "Attendance" }
 
@@ -25,8 +27,8 @@ export default async function AttendancePage({
     return <p className="py-20 text-center text-gray-500">No employee record found for your account.</p>
   }
 
-  const now = new Date()
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+  const { timezone } = await getOrgSettings(actor.orgId)
+  const today = orgToday(timezone)
   const mondayIndex = (today.getUTCDay() + 6) % 7          // Monday = 0
   const start = new Date(today.getTime() - (mondayIndex + 21) * DAY)  // four week rows, last row is this week
 

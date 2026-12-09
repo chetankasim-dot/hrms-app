@@ -2,6 +2,8 @@ import { redirect } from "next/navigation"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor, type Actor } from "@/lib/access"
 import { LeaveDashboard } from "@/components/leave/leave-dashboard"
+import { getOrgSettings } from "@/lib/settings"
+import { orgYear } from "@/lib/dates"
 
 export const metadata = { title: "Leave" }
 
@@ -39,7 +41,8 @@ export default async function LeavePage({
 
   const orgId = actor.orgId
   const isManager = APPROVER_ROLES.includes(actor.role)
-  const currentYear = new Date().getFullYear()
+  const { timezone } = await getOrgSettings(orgId)
+  const currentYear = orgYear(timezone)
 
   // A plain manager only sees requests from their direct reports
   const pendingScope =
@@ -110,6 +113,7 @@ export default async function LeavePage({
       leaveBalances={leaveBalances}
       myRequests={myRequests}
       pendingRequests={pendingRequests}
+      year={currentYear}
     />
   )
 }
