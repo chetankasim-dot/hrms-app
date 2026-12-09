@@ -1,6 +1,7 @@
 "use server"
 
 import { unscopedPrisma } from "@/lib/prisma"
+import { seatUsage } from "@/lib/seats"
 import { requireActor } from "@/lib/access"
 import { revalidatePath } from "next/cache"
 import type { Role } from "@prisma/client"
@@ -176,14 +177,7 @@ export async function executeImport(
   let skipped = 0
   const errors: string[] = []
 
-    const orgRow = await unscopedPrisma.organization.findUnique({
-    where: { id: orgId },
-    select: { maxSeats: true },
-  })
-  const activeCount = await unscopedPrisma.employee.count({
-    where: { orgId, status: { not: "SEPARATED" } },
-  })
-  let seatsLeft = (orgRow?.maxSeats ?? 50) - activeCount
+  let seatsLeft = (await seatUsage(unscopedPrisma, orgId)).left
 
   const [departments, existingUsers, existingEmployees, leaveTypes] = await Promise.all([
     unscopedPrisma.department.findMany({ where: { orgId } }),

@@ -9,6 +9,7 @@ import {
 import { format } from "date-fns"
 import { cn } from "@/lib/utils"
 import { InviteButton } from "@/components/people/invite-button"
+import { LeaverActions } from "@/components/people/leaver-actions"
 import { getOrgSettings } from "@/lib/settings"
 import { orgToday, orgWeekStart } from "@/lib/dates"
 import { balancesFor, entitled } from "@/lib/leave-balances"
@@ -133,6 +134,7 @@ export default async function EmployeeProfilePage({
   // This year's balances through the shared function (creates missing rows, applies carry forward)
   const balancesToShow = canSeePrivate ? await balancesFor(actor.orgId, employee.id, year) : []
   const canAdjust = isHr && !isSelf
+  const canOffboard = isHr && !isSelf
 
   // Numbers for the stat cards, only loaded when the viewer may see them
   const monthStart = new Date(Date.UTC(year, today.getUTCMonth(), 1))
@@ -305,7 +307,20 @@ export default async function EmployeeProfilePage({
 
         {/* Side column */}
         <div className="space-y-5 sm:space-y-6">
-          {canInvite && (
+          {canOffboard && (
+            <Card title="Employment">
+              <LeaverActions
+                orgSlug={orgSlug}
+                employeeId={employee.id}
+                name={`${employee.firstName} ${employee.lastName}`.trim()}
+                hasLeft={employee.status === "SEPARATED"}
+                exitDate={employee.exitDate ? employee.exitDate.toISOString().slice(0, 10) : null}
+                today={today.toISOString().slice(0, 10)}
+              />
+            </Card>
+          )}
+
+          {canInvite && employee.status !== "SEPARATED" && (
             <Card title="Sign-in access" action={<KeyRound className="h-5 w-5 text-muted" aria-hidden />}>
               <InviteButton orgSlug={orgSlug} employeeId={employee.id} />
             </Card>
