@@ -18,7 +18,7 @@ const CATEGORIES = ["IT", "HR", "Finance", "Letter request", "Expense claim", "O
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   OPEN: { label: "Open", cls: "bg-amber-100 text-amber-800" },
-  IN_PROGRESS: { label: "In progress", cls: "bg-blue-100 text-blue-700" },
+  IN_PROGRESS: { label: "In progress", cls: "bg-brand-tint text-brand" },
   ON_HOLD: { label: "On hold", cls: "bg-gray-100 text-gray-600" },
   RESOLVED: { label: "Resolved", cls: "bg-emerald-100 text-emerald-700" },
   CLOSED: { label: "Closed", cls: "bg-gray-100 text-gray-500" },
@@ -59,7 +59,7 @@ export function HelpdeskList({
     })
   }
 
-  const field = "mt-1.5 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-black focus:outline-none"
+  const field = "mt-1.5 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
   const base = `/${orgSlug}/helpdesk`
 
   return (
@@ -73,14 +73,14 @@ export function HelpdeskList({
         </div>
         <button
           onClick={() => setOpen((v) => !v)}
-          className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800"
+          className="rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm font-medium text-brand-dark"
         >
           {open ? "Close" : "+ New ticket"}
         </button>
       </div>
 
       {open && (
-        <form onSubmit={submit} className="space-y-4 rounded-xl border bg-white p-5">
+        <form onSubmit={submit} className="space-y-4 rounded-2xl border border-line bg-white p-5">
           <div>
             <label className="text-xs font-medium text-gray-600">Category</label>
             <select value={category} onChange={(e) => setCategory(e.target.value)} className={field}>
@@ -101,7 +101,7 @@ export function HelpdeskList({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50"
+            className="rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm font-medium text-brand-dark disabled:opacity-50"
           >
             {pending ? "Sending..." : "Submit ticket"}
           </button>
@@ -109,20 +109,20 @@ export function HelpdeskList({
       )}
 
       <div className="flex gap-4 border-b text-sm">
-        <Link href={base} className={`pb-2 ${!showAll ? "border-b-2 border-teal-600 font-medium text-teal-700" : "text-gray-500"}`}>
+        <Link href={base} className={`pb-2 ${!showAll ? "border-b-2 border-brand font-medium text-brand" : "text-gray-500"}`}>
           Open
         </Link>
-        <Link href={`${base}?show=all`} className={`pb-2 ${showAll ? "border-b-2 border-teal-600 font-medium text-teal-700" : "text-gray-500"}`}>
+        <Link href={`${base}?show=all`} className={`pb-2 ${showAll ? "border-b-2 border-brand font-medium text-brand" : "text-gray-500"}`}>
           All
         </Link>
       </div>
 
       {tickets.length === 0 ? (
-        <div className="rounded-xl border bg-white p-10 text-center text-sm text-gray-500">
+        <div className="rounded-2xl border border-line bg-white p-10 text-center text-sm text-gray-500">
           {showAll ? "No tickets yet." : "No open tickets."}
         </div>
       ) : (
-        <ul className="divide-y rounded-xl border bg-white">
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
           {tickets.map((t) => {
             const st = STATUS[t.status] ?? STATUS.OPEN
             return (

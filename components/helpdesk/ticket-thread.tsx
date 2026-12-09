@@ -31,7 +31,7 @@ type Props = {
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   OPEN: { label: "Open", cls: "bg-amber-100 text-amber-800" },
-  IN_PROGRESS: { label: "In progress", cls: "bg-blue-100 text-blue-700" },
+  IN_PROGRESS: { label: "In progress", cls: "bg-brand-tint text-brand" },
   ON_HOLD: { label: "On hold", cls: "bg-gray-100 text-gray-600" },
   RESOLVED: { label: "Resolved", cls: "bg-emerald-100 text-emerald-700" },
   CLOSED: { label: "Closed", cls: "bg-gray-100 text-gray-500" },
@@ -85,11 +85,11 @@ export function TicketThread({ orgSlug, ticket, messages, isHr }: Props) {
 
   return (
     <div className="max-w-3xl space-y-5">
-      <Link href={`/${orgSlug}/helpdesk`} className="text-sm text-gray-500 hover:text-black">
+      <Link href={`/${orgSlug}/helpdesk`} className="text-sm text-gray-500 hover:text-ink">
         &larr; Back to Help desk
       </Link>
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-2xl border border-line bg-white p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-bold break-words">{ticket.title}</h1>
@@ -108,7 +108,7 @@ export function TicketThread({ orgSlug, ticket, messages, isHr }: Props) {
                 key={value}
                 disabled={pending}
                 onClick={() => changeStatus(value)}
-                className="rounded-lg border bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-teal-600 disabled:opacity-50"
+                className="rounded-lg border bg-white px-3 py-1.5 text-sm text-gray-700 hover:border-brand disabled:opacity-50"
               >
                 {label}
               </button>
@@ -122,12 +122,12 @@ export function TicketThread({ orgSlug, ticket, messages, isHr }: Props) {
           <li key={m.id} className={`flex ${m.isMe ? "justify-end" : "justify-start"}`}>
             <div
               className={`max-w-[85%] rounded-2xl border px-4 py-3 text-sm ${
-                m.isMe ? "border-teal-600 bg-teal-50" : "bg-white"
+                m.isMe ? "border-brand bg-brand-tint" : "bg-white"
               }`}
             >
               <div className="mb-1 flex flex-wrap items-center gap-2 text-xs text-gray-500">
                 <span className="font-semibold text-gray-800">{m.isMe ? "You" : m.author}</span>
-                {m.isHrAuthor && <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">HR</span>}
+                {m.isHrAuthor && <span className="rounded-full bg-brand-tint px-2 py-0.5 text-brand">HR</span>}
                 {m.isAI && <span className="rounded-full bg-gray-100 px-2 py-0.5">AI</span>}
                 <span suppressHydrationWarning>{when(m.createdAt)}</span>
               </div>
@@ -144,7 +144,7 @@ export function TicketThread({ orgSlug, ticket, messages, isHr }: Props) {
           This ticket is closed.{isHr ? " Use Reopen above to continue it." : " Raise a new ticket if you still need help."}
         </p>
       ) : (
-        <form onSubmit={send} className="space-y-3 rounded-xl border bg-white p-4">
+        <form onSubmit={send} className="space-y-3 rounded-2xl border border-line bg-white p-4">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -152,12 +152,12 @@ export function TicketThread({ orgSlug, ticket, messages, isHr }: Props) {
             maxLength={2000}
             required
             placeholder="Write a reply..."
-            className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-black focus:outline-none"
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
           />
           <button
             type="submit"
             disabled={pending || !text.trim()}
-            className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50"
+            className="rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm font-medium text-brand-dark disabled:opacity-50"
           >
             {pending ? "Sending..." : "Send reply"}
           </button>
