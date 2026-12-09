@@ -156,7 +156,8 @@ export type PersonCard = {
 export async function getDirectory(
   orgSlug: string,
   viewer: Viewer,
-  f: { q?: string; view?: string; department?: string; location?: string; status?: string }
+  f: { q?: string; view?: string; department?: string; location?: string; status?: string },
+  opts: { limit?: number } = {}
 ) {
   const org = await requireOrg(orgSlug, viewer)
   const today = await todayFor(org.id)
@@ -174,7 +175,7 @@ export async function getDirectory(
       where,
       include: { department: { select: { name: true } }, location: { select: { name: true } } },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
-      take: 300,
+      take: opts.limit ?? 300,
     }),
     liveStatus(org.id, today),
     prisma.department.findMany({ where: { orgId: org.id }, select: { name: true } }),

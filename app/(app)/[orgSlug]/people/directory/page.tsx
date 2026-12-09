@@ -1,9 +1,12 @@
-﻿import Link from "next/link"
+import Link from "next/link"
 import { notFound } from "next/navigation"
 import { auth } from "@/lib/auth"
 import { getDirectory, type PersonCard } from "@/server/employees-people"
 import { FilterBar } from "@/components/people/dashboard"
 import { DirectorySearch } from "@/components/people/directory-search"
+import { canExport } from "@/lib/export"
+import { ExportButton } from "@/components/people/export-button"
+import { requireActor } from "@/lib/access"
 
 type SP = { q?: string; view?: string; department?: string; location?: string; status?: string }
 
@@ -83,9 +86,29 @@ export default async function DirectoryPage({
     }
   }
 
+  let showExport = false
+  try {
+    const actor = await requireActor(orgSlug)
+    showExport = canExport(actor.role)
+  } catch {
+    showExport = false
+  }
+  const exportParams = new URLSearchParams({ orgSlug })
+  for (const key of ["q", "view", "department", "location", "status"] as const) {
+    const v = sp[key]
+    if (v) exportParams.set(key, v)
+  }
+  const exportHref = `/api/export/directory?${exportParams.toString()}`
+
   return (
     <div className="space-y-4">
       <FilterBar departments={data.departments} locations={data.locations} />
+
+      {showExport && (
+        <div className="flex justify-end">
+          <ExportButton href={exportHref} />
+        </div>
+      )}
 
       <DirectorySearch
         orgSlug={orgSlug}
