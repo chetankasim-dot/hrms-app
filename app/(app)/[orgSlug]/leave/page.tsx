@@ -5,6 +5,7 @@ import { LeaveDashboard } from "@/components/leave/leave-dashboard"
 import { getOrgSettings } from "@/lib/settings"
 import { orgYear } from "@/lib/dates"
 import { ensureBalances } from "@/lib/leave-balances"
+import { loadCalendar } from "@/lib/holidays"
 
 export const metadata = { title: "Leave" }
 
@@ -28,7 +29,7 @@ export default async function LeavePage({
   const employee = actor.employeeId
     ? await unscopedPrisma.employee.findFirst({
         where: { id: actor.employeeId, orgId: actor.orgId },
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, locationId: true },
       })
     : null
 
@@ -53,7 +54,11 @@ export default async function LeavePage({
   // The same function runs when applying, on the profile page and in the chat.
   await ensureBalances(unscopedPrisma, orgId, [employee.id], currentYear)
 
-  const [leaveTypes, balances, myRequests, pendingRequests] = await Promise.all([
+  // The form counts days the same way the server will: weekend days from settings and this
+  // person's holidays. Requests can be for this year or next.
+  const calendarRange = loadCalendar(orgId, new Date(Date.UTC(currentYear, 0, 1)), new Date(Date.UTC(currentYear + 1, 11, 31)))
+
+  const [leaveTypes, balances, myRequests, pendingRequests, calendar] = await Promise.all([
     // Only active types can be chosen for a new request
     unscopedPrisma.leaveType.findMany({
       where: { orgId, isActive: true },
@@ -92,6 +97,7 @@ export default async function LeavePage({
           take: 100,
         })
       : Promise.resolve([]),
+    calendarRange,
   ])
 
   const leaveBalances = balances.sort(
@@ -110,6 +116,8 @@ export default async function LeavePage({
       myRequests={myRequests}
       pendingRequests={pendingRequests}
       year={currentYear}
+      calendar={calendar}
+      locationId={employee.locationId}
     />
   )
 }
