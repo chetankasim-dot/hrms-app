@@ -29,10 +29,16 @@ export default async function EmployeesDashboardPage({
   }
 
   return (
-    <div className="space-y-4">
-      {ADMIN_ROLES.includes(actor.role) && (
-        <AddEmployees orgSlug={orgSlug} departments={data.departments} locations={data.locations} />
-      )}
+    <div className="space-y-5 sm:space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-[28px] font-semibold text-ink leading-tight">People overview</h1>
+          <p className="text-[15px] text-muted mt-1">Headcount, attendance and approvals at a glance.</p>
+        </div>
+        {ADMIN_ROLES.includes(actor.role) && (
+          <AddEmployees orgSlug={orgSlug} departments={data.departments} locations={data.locations} />
+        )}
+      </div>
       <DashboardView data={data} orgSlug={orgSlug} />
     </div>
   )

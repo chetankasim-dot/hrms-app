@@ -7,7 +7,7 @@ export default async function Page({ params }: { params: Promise<{ orgSlug: stri
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <Link href={"/" + orgSlug} className="text-sm text-gray-500 hover:text-black">← Dashboard</Link>
+        <Link href={"/" + orgSlug} className="text-sm text-gray-500 hover:text-ink">← Dashboard</Link>
         <span className="text-gray-300">/</span>
         <span className="text-sm font-medium capitalize">onboarding</span>
       </div>

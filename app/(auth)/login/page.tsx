@@ -4,7 +4,10 @@ import { useState, useTransition } from "react"
 import { signIn } from "next-auth/react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { ArrowLeft, Building2, ChevronRight, Mail, Lock } from "lucide-react"
 import { findWorkspaces, type WorkspaceMatch } from "@/server/actions/login"
+import { AuthShell, primaryButtonClass } from "@/components/auth/auth-shell"
+import { IconField, PasswordField } from "@/components/auth/fields"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -44,84 +47,90 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold">Sign in to HRMS</h1>
-          <p className="text-gray-500 text-sm mt-1">
-            {choices ? "Choose your workspace" : "Enter your email and password"}
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-            {error}
-          </div>
-        )}
-
-        {!choices && (
-          <form onSubmit={handleSignIn} className="space-y-4">
-            <div>
-              <label className="text-xs font-medium text-gray-600">Email</label>
-              <input
-                type="email"
-                value={form.email}
-                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-                required
-                placeholder="you@company.com"
-                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-medium text-gray-600">Password</label>
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-                required
-                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="w-full h-10 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
-            >
-              {isPending ? "Signing in…" : "Sign in"}
-            </button>
-            <p className="text-center text-xs text-gray-500">
-              No workspace?{" "}
-              <Link href="/signup" className="text-black underline">Create one free</Link>
-            </p>
-          </form>
-        )}
-
-        {choices && (
-          <div className="space-y-3">
-            {choices.map((c) => (
-              <button
-                key={c.slug}
-                disabled={isPending}
-                onClick={() => {
-                  setError(null)
-                  startTransition(async () => { await enter(c.slug, c.email) })
-                }}
-                className="w-full rounded-lg border border-gray-200 bg-white px-4 py-3 text-left text-sm hover:border-black disabled:opacity-50"
-              >
-                <div className="font-medium">{c.name}</div>
-                <div className="text-xs text-gray-500">{c.slug}</div>
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setChoices(null)}
-              className="w-full text-xs text-gray-500 hover:text-gray-800"
-            >
-              ← Back
-            </button>
-          </div>
-        )}
+    <AuthShell>
+      <div className="mb-8">
+        <h2 className="text-[30px] font-bold tracking-tight text-ink">
+          {choices ? "Choose your workspace" : "Welcome back"}
+        </h2>
+        <p className="text-[15px] text-muted mt-2">
+          {choices
+            ? "Your email belongs to more than one company. Pick one to open."
+            : "Sign in with your work email to open your company workspace."}
+        </p>
       </div>
-    </div>
+
+      {error && (
+        <div role="alert" className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
+      {!choices && (
+        <form onSubmit={handleSignIn} className="space-y-5">
+          <IconField
+            id="email"
+            label="Work email"
+            icon={Mail}
+            type="email"
+            autoComplete="email"
+            value={form.email}
+            onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+            required
+            placeholder="you@company.com"
+          />
+          <PasswordField
+            id="password"
+            label="Password"
+            icon={Lock}
+            autoComplete="current-password"
+            value={form.password}
+            onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+            required
+            placeholder="Enter your password"
+          />
+          <button type="submit" disabled={isPending} className={`${primaryButtonClass} !mt-7`}>
+            {isPending ? "Signing in…" : "Sign in"}
+          </button>
+          <p className="text-center text-sm text-muted pt-1">
+            New company?{" "}
+            <Link href="/signup" className="font-semibold text-brand hover:text-brand-dark">
+              Create a workspace
+            </Link>
+          </p>
+        </form>
+      )}
+
+      {choices && (
+        <div className="space-y-3">
+          {choices.map((c) => (
+            <button
+              key={c.slug}
+              disabled={isPending}
+              onClick={() => {
+                setError(null)
+                startTransition(async () => { await enter(c.slug, c.email) })
+              }}
+              className="w-full flex items-center gap-3 rounded-xl border border-gray-300 bg-white px-4 py-3.5 text-left hover:border-brand hover:bg-brand-tint transition-colors disabled:opacity-60"
+            >
+              <span className="h-10 w-10 rounded-lg bg-brand-tint text-brand flex items-center justify-center flex-shrink-0">
+                <Building2 className="h-5 w-5" aria-hidden />
+              </span>
+              <span className="flex-1 min-w-0">
+                <span className="block font-semibold text-ink truncate">{c.name}</span>
+                <span className="block text-xs text-muted truncate">{c.slug}</span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-muted" aria-hidden />
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setChoices(null)}
+            className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:text-brand-dark"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden /> Back
+          </button>
+        </div>
+      )}
+    </AuthShell>
   )
 }

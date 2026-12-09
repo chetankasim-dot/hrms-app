@@ -23,7 +23,7 @@ const SCHEDULED = 40
 const STATUS: Record<string, { label: string; cls: string }> = {
   none: { label: "Draft", cls: "bg-amber-100 text-amber-800" },
   draft: { label: "Draft", cls: "bg-amber-100 text-amber-800" },
-  submitted: { label: "Submitted", cls: "bg-blue-100 text-blue-700" },
+  submitted: { label: "Submitted", cls: "bg-brand-tint text-brand" },
   approved: { label: "Approved", cls: "bg-emerald-100 text-emerald-700" },
 }
 
@@ -91,19 +91,19 @@ export function TimesheetsPanel(p: Props) {
         <div className="flex items-center gap-2">
           <span className={`rounded-full px-3 py-1 text-xs font-medium ${st.cls}`}>{st.label}</span>
           {p.prevHref ? (
-            <Link href={p.prevHref} className="rounded-lg border bg-white px-3 py-1.5 text-sm">&larr; Previous</Link>
+            <Link href={p.prevHref} className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">&larr; Previous</Link>
           ) : (
             <span className="rounded-lg border bg-gray-50 px-3 py-1.5 text-sm text-gray-300">&larr; Previous</span>
           )}
           {p.nextHref ? (
-            <Link href={p.nextHref} className="rounded-lg border bg-white px-3 py-1.5 text-sm">Next &rarr;</Link>
+            <Link href={p.nextHref} className="h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20">Next &rarr;</Link>
           ) : (
             <span className="rounded-lg border bg-gray-50 px-3 py-1.5 text-sm text-gray-300">Next &rarr;</span>
           )}
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-white p-4">
+      <div className="overflow-x-auto rounded-2xl border border-line bg-white p-4">
         <table className="w-full min-w-[560px] text-sm">
           <thead>
             <tr className="text-left text-xs text-gray-500">
@@ -163,14 +163,14 @@ export function TimesheetsPanel(p: Props) {
           </tbody>
         </table>
         {!locked && rows.length < 20 && (
-          <button onClick={addRow} className="mt-3 text-sm text-teal-700 underline">+ Add a row</button>
+          <button onClick={addRow} className="mt-3 text-sm text-brand underline">+ Add a row</button>
         )}
       </div>
 
       <div>
-        <div className="mb-1 text-sm font-medium text-teal-800">{fmt(grand)} of {SCHEDULED} hours scheduled</div>
+        <div className="mb-1 text-sm font-medium text-brand-dark">{fmt(grand)} of {SCHEDULED} hours scheduled</div>
         <div className="h-2.5 overflow-hidden rounded-full bg-gray-200">
-          <div className="h-full rounded-full bg-teal-600" style={{ width: pct + "%" }} />
+          <div className="h-full rounded-full bg-brand" style={{ width: pct + "%" }} />
         </div>
       </div>
 
@@ -186,7 +186,7 @@ export function TimesheetsPanel(p: Props) {
           <button disabled={pending} onClick={() => save(false)} className={`${btn} bg-white text-gray-700`}>
             {pending ? "Saving..." : "Save draft"}
           </button>
-          <button disabled={pending} onClick={() => save(true)} className={`${btn} border-teal-600 bg-teal-50 text-teal-800`}>
+          <button disabled={pending} onClick={() => save(true)} className={`${btn} border-brand bg-brand-tint text-brand-dark`}>
             Submit for approval
           </button>
         </div>

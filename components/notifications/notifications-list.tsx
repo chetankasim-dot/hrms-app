@@ -52,15 +52,15 @@ export function NotificationsList({ orgSlug, items }: { orgSlug: string; items: 
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-xl border bg-white p-10 text-center text-sm text-gray-500">
+        <div className="rounded-2xl border border-line bg-white p-10 text-center text-sm text-gray-500">
           You have no notifications yet.
         </div>
       ) : (
-        <ul className="divide-y rounded-xl border bg-white">
+        <ul className="divide-y divide-line rounded-2xl border border-line bg-white">
           {items.map((n) => {
             const inner = (
               <div className="flex gap-3 p-4">
-                <span className={`mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${n.isRead ? "bg-gray-200" : "bg-teal-600"}`} />
+                <span className={`mt-1.5 h-2.5 w-2.5 flex-shrink-0 rounded-full ${n.isRead ? "bg-gray-200" : "bg-brand"}`} />
                 <div className="min-w-0">
                   <div className={`text-sm ${n.isRead ? "text-gray-700" : "font-semibold"}`}>{n.title}</div>
                   <div className="mt-0.5 text-sm text-gray-600">{n.body}</div>
@@ -71,7 +71,7 @@ export function NotificationsList({ orgSlug, items }: { orgSlug: string; items: 
               </div>
             )
             return (
-              <li key={n.id} className={n.isRead ? "" : "bg-teal-50/40"}>
+              <li key={n.id} className={n.isRead ? "" : "bg-brand-tint/40"}>
                 {n.link && n.link.startsWith("/") ? (
                   <Link href={n.link} onClick={() => !n.isRead && readOne(n.id)} className="block hover:bg-gray-50">
                     {inner}

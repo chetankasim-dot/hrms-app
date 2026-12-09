@@ -1,0 +1,74 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { usePathname } from "next/navigation"
+import { Sidebar } from "@/components/nav/sidebar"
+import { Topbar } from "@/components/nav/topbar"
+
+type Props = {
+  orgSlug: string
+  orgName: string
+  plan: string
+  userName: string
+  userEmail: string
+  role: string
+  unread: number
+  children: React.ReactNode
+}
+
+/**
+ * The frame around every signed-in page.
+ * Desktop (lg+): fixed sidebar on the left.
+ * Phone / tablet: sidebar hidden, opened from the menu button in the top bar.
+ */
+export function AppShell({ children, unread, ...user }: Props) {
+  const pathname = usePathname()
+  // The menu is opened "for" the page it was opened on, so it closes by itself
+  // as soon as the user moves to another page (link, back or forward).
+  const [openOnPath, setOpenOnPath] = useState<string | null>(null)
+  const menuOpen = openOnPath === pathname
+  const setMenuOpen = (open: boolean) => setOpenOnPath(open ? pathname : null)
+
+  // Close with Escape, and stop the page behind from scrolling while open
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenOnPath(null)
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    window.addEventListener("keydown", onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener("keydown", onKey)
+    }
+  }, [menuOpen])
+
+  return (
+    <div className="min-h-screen bg-page">
+      <Sidebar {...user} unread={unread} open={menuOpen} onClose={() => setMenuOpen(false)} />
+
+      {menuOpen && (
+        <div
+          aria-hidden
+          onClick={() => setMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-ink/50 lg:hidden"
+        />
+      )}
+
+      <Topbar
+        orgSlug={user.orgSlug}
+        orgName={user.orgName}
+        unread={unread}
+        menuOpen={menuOpen}
+        onMenu={() => setMenuOpen(true)}
+      />
+
+      <main className="lg:pl-60 pt-14">
+        <div className="px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-7 max-w-7xl">
+          {children}
+        </div>
+      </main>
+    </div>
+  )
+}

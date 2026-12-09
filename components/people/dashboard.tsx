@@ -5,6 +5,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useState, useTransition } from "react"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import {
+  Users, Briefcase, CalendarOff, Clock, Check, Cake, PartyPopper, Sparkles, ArrowUp, Inbox, ChevronDown,
+} from "lucide-react"
 import type { DashboardData } from "@/server/employees-dashboard"
 import { approveItem } from "@/server/actions/dashboard"
 
@@ -26,28 +29,58 @@ export function PeopleTabs({ orgSlug, canManage }: { orgSlug: string; canManage:
   if (!all.some((t) => t.href === pathname)) return null
 
   return (
-    <div className="flex gap-6 border-b">
+    <nav
+      aria-label="People sections"
+      className="-mx-4 sm:mx-0 mb-6 px-4 sm:px-0 flex gap-1 sm:gap-6 border-b border-line overflow-x-auto [scrollbar-width:none]"
+    >
       {tabs.map((t) => {
         const active = pathname === t.href
         return (
           <Link
             key={t.href}
             href={t.href}
-            className={`pb-2 text-sm ${
+            aria-current={active ? "page" : undefined}
+            className={`-mb-px whitespace-nowrap px-2 sm:px-0 pb-3 pt-1 text-sm border-b-2 transition-colors ${
               active
-                ? "border-b-2 border-teal-600 font-medium text-teal-700"
-                : "text-gray-500"
+                ? "border-brand font-semibold text-brand"
+                : "border-transparent text-muted hover:text-ink"
             }`}
           >
             {t.label}
           </Link>
         )
       })}
-    </div>
+    </nav>
   )
 }
 
-/* ---------- Filters ---------- */
+/* ---------- Filters (also used by Directory and Reports) ---------- */
+
+function Select({
+  label,
+  value,
+  onChange,
+  children,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  children: React.ReactNode
+}) {
+  return (
+    <label className="relative block min-w-0">
+      <span className="sr-only">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="h-10 w-full sm:w-auto sm:min-w-[180px] appearance-none rounded-lg border border-gray-300 bg-white pl-3 pr-9 text-sm text-ink focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
+      >
+        {children}
+      </select>
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted" aria-hidden />
+    </label>
+  )
+}
 
 export function FilterBar({
   departments,
@@ -67,35 +100,53 @@ export function FilterBar({
     router.push(`${pathname}?${p.toString()}`)
   }
 
-  const cls = "rounded-lg border bg-white px-3 py-1.5 text-sm"
   return (
-    <div className="flex justify-end gap-2">
-      <select
-        className={cls}
-        value={sp.get("department") ?? ""}
-        onChange={(e) => set("department", e.target.value)}
-      >
+    <div className="grid grid-cols-2 sm:flex sm:justify-end gap-2">
+      <Select label="Department" value={sp.get("department") ?? ""} onChange={(v) => set("department", v)}>
         <option value="">All departments</option>
         {departments.map((d) => (
-          <option key={d} value={d}>
-            {d}
-          </option>
+          <option key={d} value={d}>{d}</option>
         ))}
-      </select>
-      <select
-        className={cls}
-        value={sp.get("location") ?? ""}
-        onChange={(e) => set("location", e.target.value)}
-      >
+      </Select>
+      <Select label="Location" value={sp.get("location") ?? ""} onChange={(v) => set("location", v)}>
         <option value="">All locations</option>
         {locations.map((l) => (
-          <option key={l} value={l}>
-            {l}
-          </option>
+          <option key={l} value={l}>{l}</option>
         ))}
-      </select>
+      </Select>
     </div>
   )
+}
+
+/* ---------- Shared card frame ---------- */
+
+function Panel({
+  title,
+  icon: Icon,
+  aside,
+  children,
+}: {
+  title: string
+  icon: React.ComponentType<{ className?: string }>
+  aside?: React.ReactNode
+  children: React.ReactNode
+}) {
+  return (
+    <section className="bg-white border border-line rounded-2xl flex flex-col">
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-line">
+        <span className="h-9 w-9 rounded-lg bg-brand-tint text-brand flex items-center justify-center flex-shrink-0">
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
+        <h2 className="text-base font-semibold text-ink flex-1 min-w-0 truncate">{title}</h2>
+        {aside}
+      </div>
+      <div className="px-5 py-4 flex-1">{children}</div>
+    </section>
+  )
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="py-4 text-sm text-muted text-center">{children}</p>
 }
 
 /* ---------- KPI card ---------- */
@@ -104,21 +155,25 @@ function StatCard({
   label,
   value,
   sub,
-  dot,
+  icon: Icon,
 }: {
   label: string
   value: number
   sub: string
-  dot: string
+  icon: React.ComponentType<{ className?: string }>
 }) {
   return (
-    <div className="rounded-xl border bg-white p-4">
-      <div className="flex items-center justify-between text-sm text-gray-500">
-        {label}
-        <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
+    <div className="rounded-2xl border border-line bg-white p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-sm font-medium text-muted">{label}</span>
+        <span className="h-9 w-9 rounded-lg bg-brand-tint text-brand flex items-center justify-center flex-shrink-0">
+          <Icon className="h-[18px] w-[18px]" />
+        </span>
       </div>
-      <div className="mt-1 text-3xl font-semibold">{value}</div>
-      <div className="text-xs text-gray-500">{sub}</div>
+      <p className="mt-2 text-[26px] sm:text-[30px] font-semibold text-ink leading-none tabular-nums">
+        {value.toLocaleString("en-IN")}
+      </p>
+      <p className="mt-1.5 text-xs text-muted">{sub}</p>
     </div>
   )
 }
@@ -133,50 +188,42 @@ export function DashboardView({
   orgSlug: string
 }) {
   return (
-    <div className="space-y-4">
+    <div className="space-y-5 sm:space-y-6">
       <FilterBar departments={data.departments} locations={data.locations} />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatCard
-          label="Headcount"
-          value={data.headcount}
-          sub={`${data.newThisMonth} new this month`}
-          dot="bg-teal-600"
-        />
-        <StatCard
-          label="Working today"
-          value={data.workingToday}
-          sub={`${data.workingFromHome} from home`}
-          dot="bg-green-500"
-        />
-        <StatCard
-          label="On leave"
-          value={data.onLeave}
-          sub={`${data.onLeaveInMyTeam} in your team`}
-          dot="bg-amber-500"
-        />
-        <StatCard
-          label="Yet to check in"
-          value={data.yetToCheckIn}
-          sub={`as of ${data.asOf}`}
-          dot="bg-red-500"
-        />
+      <section aria-label="Key figures" className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+        <StatCard label="Headcount" value={data.headcount} sub={`${data.newThisMonth} new this month`} icon={Users} />
+        <StatCard label="Working today" value={data.workingToday} sub={`${data.workingFromHome} from home`} icon={Briefcase} />
+        <StatCard label="On leave" value={data.onLeave} sub={`${data.onLeaveInMyTeam} in your team`} icon={CalendarOff} />
+        <StatCard label="Yet to check in" value={data.yetToCheckIn} sub={`as of ${data.asOf}`} icon={Clock} />
+      </section>
+
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-3">
+          <ApprovalsInbox items={data.approvals} orgSlug={orgSlug} />
+        </div>
+        <div className="lg:col-span-2">
+          <HeadcountByDepartment rows={data.headcountByDepartment} />
+        </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <ApprovalsInbox items={data.approvals} orgSlug={orgSlug} />
-        <HeadcountByDepartment rows={data.headcountByDepartment} />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Celebrations {...data.celebrations} />
-        <AskHrAi orgSlug={orgSlug} />
+      <div className="grid gap-5 sm:gap-6 lg:grid-cols-5">
+        <div className="lg:col-span-2">
+          <Celebrations {...data.celebrations} />
+        </div>
+        <div className="lg:col-span-3">
+          <AskHrAi orgSlug={orgSlug} />
+        </div>
       </div>
     </div>
   )
 }
 
 /* ---------- Approvals inbox ---------- */
+
+function initialsOf(name: string) {
+  return name.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase()
+}
 
 function ApprovalsInbox({
   items,
@@ -200,36 +247,50 @@ function ApprovalsInbox({
   }
 
   return (
-    <div className="rounded-xl border bg-white p-4">
-      <div className="mb-3 flex justify-between text-sm">
-        <span className="font-semibold">Approvals inbox</span>
-        <span className="text-gray-500">{items.length} pending</span>
-      </div>
-      {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
-      <ul className="space-y-2">
-        {items.map((a) => (
-          <li
-            key={a.kind + a.id}
-            className="flex items-center justify-between gap-3 text-sm"
-          >
-            <span className="font-medium">{a.employeeName}</span>
-            <span className="text-gray-500">
-              {a.kind}, {a.detail}
-            </span>
-            <button
-              disabled={pending}
-              onClick={() => approve(a)}
-              className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-1 text-teal-800 disabled:opacity-50"
-            >
-              Approve
-            </button>
-          </li>
-        ))}
-        {items.length === 0 && (
-          <li className="text-sm text-gray-500">Nothing pending</li>
-        )}
-      </ul>
-    </div>
+    <Panel
+      title="Approvals inbox"
+      icon={Inbox}
+      aside={
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-brand-tint text-brand whitespace-nowrap">
+          {items.length} pending
+        </span>
+      }
+    >
+      {error && (
+        <div role="alert" className="mb-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {items.length === 0 ? (
+        <Empty>Nothing pending. You&apos;re all caught up.</Empty>
+      ) : (
+        <ul className="-my-1 divide-y divide-line">
+          {items.map((a) => (
+            <li key={a.kind + a.id} className="flex items-center gap-3 py-3">
+              <span className="h-9 w-9 rounded-full bg-page text-ink text-xs font-bold flex items-center justify-center flex-shrink-0">
+                {initialsOf(a.employeeName)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-ink truncate">{a.employeeName}</p>
+                <p className="text-xs text-muted truncate">
+                  <span className="font-medium text-brand">{a.kind}</span> · {a.detail}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => approve(a)}
+                className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-lg bg-brand text-white text-sm font-semibold hover:bg-brand-dark disabled:opacity-60 flex-shrink-0"
+              >
+                <Check className="h-4 w-4" aria-hidden />
+                <span className="hidden sm:inline">Approve</span>
+                <span className="sr-only sm:hidden">Approve {a.employeeName}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }
 
@@ -240,40 +301,72 @@ function HeadcountByDepartment({
 }: {
   rows: DashboardData["headcountByDepartment"]
 }) {
+  const max = Math.max(1, ...rows.map((r) => r.count))
   return (
-    <div className="rounded-xl border bg-white p-4">
-      <div className="mb-3 text-sm font-semibold">Headcount by department</div>
-      <ul className="space-y-1 text-sm">
-        {rows.map((r) => (
-          <li key={r.name} className="flex justify-between">
-            <span>{r.name}</span>
-            <span>{r.count}</span>
-          </li>
-        ))}
-        {rows.length === 0 && (
-          <li className="text-gray-500">No employees yet</li>
-        )}
-      </ul>
-    </div>
+    <Panel title="Headcount by department" icon={Users}>
+      {rows.length === 0 ? (
+        <Empty>No employees yet.</Empty>
+      ) : (
+        <ul className="space-y-3.5">
+          {rows.map((r) => (
+            <li key={r.name}>
+              <div className="flex items-baseline justify-between gap-3 mb-1.5">
+                <span className="text-sm text-ink truncate">{r.name}</span>
+                <span className="text-sm font-semibold text-ink tabular-nums">{r.count}</span>
+              </div>
+              <div className="h-2 rounded-full bg-page overflow-hidden" aria-hidden>
+                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.round((r.count / max) * 100)}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   )
 }
 
 /* ---------- Celebrations ---------- */
+
+function NameChips({ names, empty }: { names: string[]; empty: string }) {
+  if (names.length === 0) return <p className="text-sm text-muted">{empty}</p>
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {names.map((n) => (
+        <li key={n} className="text-sm font-medium text-ink bg-page rounded-full px-3 py-1">
+          {n}
+        </li>
+      ))}
+    </ul>
+  )
+}
 
 function Celebrations({
   birthdays,
   newHires,
 }: DashboardData["celebrations"]) {
   return (
-    <div className="rounded-xl border bg-white p-4 text-sm">
-      <div className="mb-2 font-semibold">Celebrations</div>
-      <div>Birthday: {birthdays.join(", ") || "None"}</div>
-      <div>New hires: {newHires.join(", ") || "None"}</div>
-    </div>
+    <Panel title="Celebrations" icon={PartyPopper}>
+      <div className="space-y-5">
+        <div>
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-muted mb-2">
+            <Cake className="h-4 w-4 text-brand" aria-hidden /> Birthdays this week
+          </p>
+          <NameChips names={birthdays} empty="No birthdays this week." />
+        </div>
+        <div>
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.08em] text-muted mb-2">
+            <Users className="h-4 w-4 text-brand" aria-hidden /> New hires
+          </p>
+          <NameChips names={newHires} empty="No new hires recently." />
+        </div>
+      </div>
+    </Panel>
   )
 }
 
 /* ---------- Ask HR AI ---------- */
+
+const QUICK = ["Who is on leave this week?", "Headcount by department", "Who joined this month?"]
 
 function AskHrAi({ orgSlug }: { orgSlug: string }) {
   const [q, setQ] = useState("")
@@ -281,9 +374,10 @@ function AskHrAi({ orgSlug }: { orgSlug: string }) {
   const [status, setStatus] = useState("")
   const [loading, setLoading] = useState(false)
 
-  async function ask() {
-    const question = q.trim()
+  async function ask(text?: string) {
+    const question = (text ?? q).trim()
     if (!question || loading) return
+    if (text) setQ(text)
     setLoading(true)
     setAnswer("")
     setStatus("Thinking…")
@@ -339,24 +433,61 @@ function AskHrAi({ orgSlug }: { orgSlug: string }) {
   }
 
   return (
-    <div className="rounded-xl border border-teal-600 bg-teal-50 p-4 text-sm">
-      <div className="mb-2 font-semibold">Ask HR AI</div>
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && ask()}
-        disabled={loading}
-        placeholder="Who in my team is on leave this week?"
-        className="w-full rounded-lg border bg-white px-3 py-2 disabled:opacity-60"
-      />
-      {status && <div className="mt-2 text-gray-500">{status}</div>}
+    <Panel title="Ask HR AI" icon={Sparkles}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          ask()
+        }}
+        className="flex items-center gap-2 rounded-xl border border-line bg-page p-1.5 focus-within:bg-white focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10 transition-all"
+      >
+        <label htmlFor="people-ask" className="sr-only">Ask a question about your people</label>
+        <input
+          id="people-ask"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          disabled={loading}
+          placeholder="Who in my team is on leave this week?"
+          className="flex-1 min-w-0 bg-transparent px-2.5 py-2 text-[15px] text-ink placeholder:text-gray-400 outline-none focus:outline-none focus-visible:outline-none disabled:opacity-60"
+        />
+        <button
+          type="submit"
+          disabled={loading || !q.trim()}
+          aria-label="Ask"
+          className="h-10 w-10 rounded-lg bg-brand text-white flex items-center justify-center hover:bg-brand-dark disabled:bg-gray-200 disabled:text-gray-500 flex-shrink-0"
+        >
+          <ArrowUp className="h-5 w-5" />
+        </button>
+      </form>
+
+      {!answer && !status && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {QUICK.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => ask(s)}
+              disabled={loading}
+              className="min-h-9 px-3 py-1.5 rounded-full border border-line text-sm text-ink hover:border-brand hover:bg-brand-tint transition-colors"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {status && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand animate-pulse" /> {status}
+        </p>
+      )}
       {answer && (
-        <div className="prose prose-sm mt-2 max-h-64 max-w-none overflow-y-auto text-gray-800 [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:px-2 [&_th]:py-1 [&_th]:text-left">
+        <div className="prose prose-sm mt-3 max-h-72 max-w-none overflow-y-auto rounded-xl border border-line p-4 text-ink [&_table]:w-full [&_table]:text-xs [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1 [&_th]:text-left">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ img: () => null }}>
             {answer}
           </ReactMarkdown>
         </div>
       )}
-    </div>
+    </Panel>
   )
 }
