@@ -9,6 +9,18 @@ type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   label: string
   icon: LucideIcon
   hint?: React.ReactNode
+  /** Something shown at the right end of the label row, e.g. a "Forgot password?" link */
+  labelAction?: React.ReactNode
+}
+
+function LabelRow({ id, label, action }: { id: string; label: string; action?: React.ReactNode }) {
+  if (!action) return <label htmlFor={id} className={labelClass}>{label}</label>
+  return (
+    <div className="flex items-baseline justify-between gap-3 mb-1.5">
+      <label htmlFor={id} className={`${labelClass} !mb-0`}>{label}</label>
+      {action}
+    </div>
+  )
 }
 
 /** Labelled input with an icon on the left. */
@@ -16,10 +28,10 @@ type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
 const ICON_STYLE: React.CSSProperties = { position: "absolute", left: 14, top: "50%", transform: "translateY(-50%)", width: 18, height: 18 }
 const INPUT_PAD_LEFT = 44
 
-export function IconField({ id, label, icon: Icon, hint, className, style, ...input }: FieldProps) {
+export function IconField({ id, label, icon: Icon, hint, labelAction, className, style, ...input }: FieldProps) {
   return (
     <div>
-      <label htmlFor={id} className={labelClass}>{label}</label>
+      <LabelRow id={id} label={label} action={labelAction} />
       <div className="relative">
         <Icon style={ICON_STYLE} className="pointer-events-none text-gray-400" aria-hidden />
         <input
@@ -35,11 +47,11 @@ export function IconField({ id, label, icon: Icon, hint, className, style, ...in
 }
 
 /** Password input with a show / hide button. */
-export function PasswordField({ id, label, icon: Icon, hint, className, style, ...input }: FieldProps) {
+export function PasswordField({ id, label, icon: Icon, hint, labelAction, className, style, ...input }: FieldProps) {
   const [visible, setVisible] = useState(false)
   return (
     <div>
-      <label htmlFor={id} className={labelClass}>{label}</label>
+      <LabelRow id={id} label={label} action={labelAction} />
       <div className="relative">
         <Icon style={ICON_STYLE} className="pointer-events-none text-gray-400" aria-hidden />
         <input

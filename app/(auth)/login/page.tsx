@@ -87,6 +87,14 @@ export default function LoginPage() {
             onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
             required
             placeholder="Enter your password"
+            labelAction={
+              <Link
+                href={form.email ? `/forgot-password?email=${encodeURIComponent(form.email)}` : "/forgot-password"}
+                className="text-sm font-semibold text-brand hover:text-brand-dark"
+              >
+                Forgot password?
+              </Link>
+            }
           />
           <button type="submit" disabled={isPending} className={`${primaryButtonClass} !mt-7`}>
             {isPending ? "Signing in…" : "Sign in"}
