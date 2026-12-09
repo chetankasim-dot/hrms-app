@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils"
 import { InviteButton } from "@/components/people/invite-button"
 import { getOrgSettings } from "@/lib/settings"
 import { orgToday, orgWeekStart } from "@/lib/dates"
+import { balancesFor, entitled } from "@/lib/leave-balances"
+import { AdjustLeave } from "@/components/people/adjust-leave"
 
 const HR_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
 function tenure(from: Date | null, today: Date) {
@@ -83,10 +85,6 @@ export default async function EmployeeProfilePage({
         include: { user: { select: { name: true } } },
         where: { status: "ACTIVE" },
       },
-      leaveBalances: {
-        include: { leaveType: { select: { name: true, code: true } } },
-        where: { year },
-      },
     },
   })
   if (!employee) notFound()
@@ -98,14 +96,9 @@ export default async function EmployeeProfilePage({
   const canSeePersonal = isHr || isSelf // personal email, marital status, date of birth
   const canInvite = isHr && !isSelf
 
-  // Leave types, used to show the default allowance for anyone who has not applied for leave yet
-  const leaveTypes = canSeePrivate
-    ? await unscopedPrisma.leaveType.findMany({
-        where: { orgId: actor.orgId },
-        select: { id: true, name: true, code: true, daysAllowed: true },
-        orderBy: { name: "asc" },
-      })
-    : []
+  // This year's balances through the shared function (creates missing rows, applies carry forward)
+  const balancesToShow = canSeePrivate ? await balancesFor(actor.orgId, employee.id, year) : []
+  const canAdjust = isHr && !isSelf
 
   // Numbers for the stat cards, only loaded when the viewer may see them
   const monthStart = new Date(Date.UTC(year, today.getUTCMonth(), 1))
@@ -131,15 +124,7 @@ export default async function EmployeeProfilePage({
       })
     : []
 
-  // Real balances where they exist, otherwise the default allowance for that leave type
-  const realByType = new Map(employee.leaveBalances.map((b) => [b.leaveTypeId, b] as const))
-  const balancesToShow = leaveTypes.map((lt) => {
-    const real = realByType.get(lt.id)
-    return real
-      ? { id: real.id, name: lt.name, code: lt.code, allocated: real.allocated, carried: real.carried, used: real.used }
-      : { id: `default-${lt.id}`, name: lt.name, code: lt.code, allocated: lt.daysAllowed, carried: 0, used: 0 }
-  })
-  const leaveLeft = balancesToShow.reduce((a, b) => a + b.allocated + b.carried - b.used, 0)
+  const leaveLeft = balancesToShow.reduce((a, b) => a + entitled(b) - b.used, 0)
   const initials = `${employee.firstName[0] ?? ""}${employee.lastName[0] ?? ""}`.toUpperCase()
 
   const AVATAR_COLORS = [
@@ -281,14 +266,15 @@ export default async function EmployeeProfilePage({
           ) : (
             <div className="space-y-3">
               {balancesToShow.map((b) => {
-                const remaining = b.allocated + b.carried - b.used
-                const pct = b.allocated > 0 ? Math.round(((b.allocated - b.used) / b.allocated) * 100) : 0
+                const total = entitled(b)
+                const remaining = total - b.used
+                const pct = total > 0 ? Math.round((remaining / total) * 100) : 0
                 const colorClass = leaveColors[b.code] ?? "bg-gray-50 text-gray-700 border-gray-100"
                 return (
                   <div key={b.id} className={cn("p-3 rounded-lg border", colorClass)}>
                     <div className="flex items-center justify-between mb-1.5">
-                      <p className="text-xs font-semibold">{b.name}</p>
-                      <p className="text-xs font-bold">{remaining} / {b.allocated} days left</p>
+                      <p className="text-xs font-semibold">{b.name}{b.isActive ? "" : " (archived)"}</p>
+                      <p className="text-xs font-bold">{remaining} / {total} days left</p>
                     </div>
                     <div className="h-1.5 rounded-full bg-black/10 overflow-hidden">
                       <div className="h-full rounded-full bg-current opacity-40" style={{ width: `${Math.max(pct, 0)}%` }} />
@@ -297,6 +283,13 @@ export default async function EmployeeProfilePage({
                 )
               })}
             </div>
+          )}
+          {canAdjust && balancesToShow.some((b) => b.isActive) && (
+            <AdjustLeave
+              orgSlug={orgSlug}
+              employeeId={employee.id}
+              types={balancesToShow.filter((b) => b.isActive).map((b) => ({ id: b.leaveTypeId, name: b.name }))}
+            />
           )}
         </Card>
       )}

@@ -4,6 +4,7 @@ import { requireActor, type Actor } from "@/lib/access"
 import { LeaveDashboard } from "@/components/leave/leave-dashboard"
 import { getOrgSettings } from "@/lib/settings"
 import { orgYear } from "@/lib/dates"
+import { ensureBalances } from "@/lib/leave-balances"
 
 export const metadata = { title: "Leave" }
 
@@ -48,12 +49,18 @@ export default async function LeavePage({
   const pendingScope =
     actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId } } : {}
 
-  const [leaveTypes, realBalances, myRequests, pendingRequests] = await Promise.all([
+  // Creates this year's balance rows (with any carry forward) if they do not exist yet.
+  // The same function runs when applying, on the profile page and in the chat.
+  await ensureBalances(unscopedPrisma, orgId, [employee.id], currentYear)
+
+  const [leaveTypes, balances, myRequests, pendingRequests] = await Promise.all([
+    // Only active types can be chosen for a new request
     unscopedPrisma.leaveType.findMany({
-      where: { orgId },
+      where: { orgId, isActive: true },
       orderBy: { name: "asc" },
     }),
 
+    // Archived types still show here while the person has a balance for them
     unscopedPrisma.leaveBalance.findMany({
       where: { orgId, employeeId: employee.id, year: currentYear },
       include: { leaveType: true },
@@ -87,19 +94,8 @@ export default async function LeavePage({
       : Promise.resolve([]),
   ])
 
-  // Nothing is written here. Balances are created when the person first applies for leave.
-  // Until then, each leave type shows its default allowance.
-  const balanceByType = new Map(realBalances.map((b) => [b.leaveTypeId, b] as const))
-  const leaveBalances = leaveTypes.map(
-    (lt) =>
-      balanceByType.get(lt.id) ?? {
-        id: `default-${lt.id}`,
-        allocated: lt.daysAllowed,
-        used: 0,
-        pending: 0,
-        carried: 0,
-        leaveType: lt,
-      }
+  const leaveBalances = balances.sort(
+    (a, b) => Number(b.leaveType.isActive) - Number(a.leaveType.isActive) || a.leaveType.name.localeCompare(b.leaveType.name)
   )
 
   return (

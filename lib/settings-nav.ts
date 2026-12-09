@@ -4,19 +4,25 @@ import { requireActor, isServiceError, type Actor } from "@/lib/access"
 
 // One list for the whole settings area. A later package adds one line to the right group.
 // Only add a section here when its page exists: the list never shows sections that are not built.
-// Workspace sections should use roles ["SUPER_ADMIN", "HR_ADMIN"].
 export type SettingsItem = { label: string; href: string; roles: Role[] }
 export type SettingsGroup = { title: "Personal" | "Workspace"; items: SettingsItem[] }
 
 const ALL: Role[] = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER", "EMPLOYEE"]
+const ADMINS: Role[] = ["SUPER_ADMIN", "HR_ADMIN"]
 
 export const SETTINGS_NAV: SettingsGroup[] = [
   {
     title: "Personal",
     items: [{ label: "Password and security", href: "/security", roles: ALL }],
   },
-  // Company, departments, audit log and the rest are added here by later packages.
-  { title: "Workspace", items: [] },
+  {
+    title: "Workspace",
+    items: [
+      { label: "Users and roles", href: "/users", roles: ADMINS },
+      { label: "Leave policy", href: "/leave", roles: ADMINS },
+      // Company, departments, audit log and the rest are added here by later packages.
+    ],
+  },
 ]
 
 // The groups and links this role may see. A group with no links is left out.

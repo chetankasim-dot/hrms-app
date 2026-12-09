@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { Calendar, CheckCircle, XCircle, Clock, Plus, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { available as daysLeft, entitled } from "@/lib/leave-math"
 import { format } from "date-fns"
 import { applyLeave, approveLeave, rejectLeave, cancelLeave } from "@/server/actions/leave"
 
@@ -12,11 +13,13 @@ type LeaveType = {
   code: string
   daysAllowed: number
   isPaid: boolean
+  isActive?: boolean
 }
 
 type LeaveBalance = {
   id: string
   allocated: number
+  adjusted?: number
   used: number
   pending: number
   carried: number
@@ -119,7 +122,7 @@ export function LeaveDashboard({
 
   const selectedBalance = leaveBalances.find((b) => b.leaveType.id === form.leaveTypeId)
   const available = selectedBalance
-    ? selectedBalance.allocated + selectedBalance.carried - selectedBalance.used - selectedBalance.pending
+    ? daysLeft(selectedBalance)
     : 0
 
   const requestedDays = (() => {
@@ -246,8 +249,9 @@ export function LeaveDashboard({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {leaveBalances.map((b) => {
-              const remaining = b.allocated + b.carried - b.used
-              const pct = b.allocated > 0 ? Math.round((b.used / b.allocated) * 100) : 0
+              const total = entitled(b)
+              const remaining = total - b.used
+              const pct = total > 0 ? Math.round((b.used / total) * 100) : 0
               const barColor = LEAVE_BAR_COLORS[b.leaveType.code] ?? "bg-gray-400"
               const cardColor = LEAVE_COLORS[b.leaveType.code] ?? "bg-gray-50 border-gray-100"
               return (
@@ -255,7 +259,7 @@ export function LeaveDashboard({
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="font-semibold text-sm">{b.leaveType.name}</p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}</p>
+                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}{b.leaveType.isActive === false ? " · Archived" : ""}</p>
                     </div>
                     <span className="text-2xl font-bold">{remaining}</span>
                   </div>
@@ -266,7 +270,7 @@ export function LeaveDashboard({
                     </div>
                     <div className="flex justify-between mt-1.5 text-[10px] text-gray-500">
                       <span>Used: {b.used} days</span>
-                      <span>Total: {b.allocated} days</span>
+                      <span>Total: {total} days</span>
                     </div>
                   </div>
                   {b.pending > 0 && (
@@ -298,7 +302,7 @@ export function LeaveDashboard({
               <div className="grid grid-cols-3 gap-2 mt-2">
                 {leaveTypes.map((lt) => {
                   const bal = leaveBalances.find((b) => b.leaveType.id === lt.id)
-                  const avail = bal ? bal.allocated + bal.carried - bal.used - bal.pending : 0
+                  const avail = bal ? daysLeft(bal) : 0
                   return (
                     <button
                       key={lt.id}
