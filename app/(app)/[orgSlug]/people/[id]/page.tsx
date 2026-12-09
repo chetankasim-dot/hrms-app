@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 import { InviteButton } from "@/components/people/invite-button"
 import { getOrgSettings } from "@/lib/settings"
 import { orgToday, orgWeekStart } from "@/lib/dates"
+import { balancesFor, entitled } from "@/lib/leave-balances"
+import { AdjustLeave } from "@/components/people/adjust-leave"
 
 const HR_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
 function tenure(from: Date | null, today: Date) {
@@ -117,10 +119,6 @@ export default async function EmployeeProfilePage({
         include: { user: { select: { name: true } } },
         where: { status: "ACTIVE" },
       },
-      leaveBalances: {
-        include: { leaveType: { select: { name: true, code: true } } },
-        where: { year },
-      },
     },
   })
   if (!employee) notFound()
@@ -132,14 +130,9 @@ export default async function EmployeeProfilePage({
   const canSeePersonal = isHr || isSelf // personal email, marital status, date of birth
   const canInvite = isHr && !isSelf
 
-  // Leave types, used to show the default allowance for anyone who has not applied for leave yet
-  const leaveTypes = canSeePrivate
-    ? await unscopedPrisma.leaveType.findMany({
-        where: { orgId: actor.orgId },
-        select: { id: true, name: true, code: true, daysAllowed: true },
-        orderBy: { name: "asc" },
-      })
-    : []
+  // This year's balances through the shared function (creates missing rows, applies carry forward)
+  const balancesToShow = canSeePrivate ? await balancesFor(actor.orgId, employee.id, year) : []
+  const canAdjust = isHr && !isSelf
 
   // Numbers for the stat cards, only loaded when the viewer may see them
   const monthStart = new Date(Date.UTC(year, today.getUTCMonth(), 1))
@@ -165,15 +158,7 @@ export default async function EmployeeProfilePage({
       })
     : []
 
-  // Real balances where they exist, otherwise the default allowance for that leave type
-  const realByType = new Map(employee.leaveBalances.map((b) => [b.leaveTypeId, b] as const))
-  const balancesToShow = leaveTypes.map((lt) => {
-    const real = realByType.get(lt.id)
-    return real
-      ? { id: real.id, name: lt.name, code: lt.code, allocated: real.allocated, carried: real.carried, used: real.used }
-      : { id: `default-${lt.id}`, name: lt.name, code: lt.code, allocated: lt.daysAllowed, carried: 0, used: 0 }
-  })
-  const leaveLeft = balancesToShow.reduce((a, b) => a + b.allocated + b.carried - b.used, 0)
+  const leaveLeft = balancesToShow.reduce((a, b) => a + entitled(b) - b.used, 0)
   const initials = `${employee.firstName[0] ?? ""}${employee.lastName[0] ?? ""}`.toUpperCase()
   const fullName = `${employee.firstName} ${employee.lastName}`
   const employmentType = employee.employeeTypeLabel ?? pretty(employee.employmentType)
@@ -333,13 +318,13 @@ export default async function EmployeeProfilePage({
               ) : (
                 <ul className="space-y-4">
                   {balancesToShow.map((b) => {
-                    const remaining = b.allocated + b.carried - b.used
-                    const total = b.allocated + b.carried
+                    const total = entitled(b)
+                    const remaining = total - b.used
                     const pct = total > 0 ? Math.min(100, Math.max(0, Math.round((remaining / total) * 100))) : 0
                     return (
                       <li key={b.id}>
                         <div className="flex items-baseline justify-between gap-3 mb-1.5">
-                          <span className="text-sm font-medium text-ink truncate">{b.name}</span>
+                          <span className="text-sm font-medium text-ink truncate">{b.name}{b.isActive ? "" : " (archived)"}</span>
                           <span className="text-sm text-muted whitespace-nowrap">
                             <span className="font-semibold text-ink">{remaining}</span> / {total} days
                           </span>
@@ -358,6 +343,15 @@ export default async function EmployeeProfilePage({
                     )
                   })}
                 </ul>
+              )}
+              {canAdjust && balancesToShow.some((b) => b.isActive) && (
+                <div className="mt-5 pt-5 border-t border-line">
+                  <AdjustLeave
+                    orgSlug={orgSlug}
+                    employeeId={employee.id}
+                    types={balancesToShow.filter((b) => b.isActive).map((b) => ({ id: b.leaveTypeId, name: b.name }))}
+                  />
+                </div>
               )}
             </Card>
           )}

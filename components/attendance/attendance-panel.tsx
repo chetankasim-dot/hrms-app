@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { checkIn, checkOut } from "@/server/actions/attendance"
 
-type Day = { date: string; num: number; kind: string }
+type Day = { date: string; num: number; kind: string; label?: string }
 
 type Props = {
   orgSlug: string
@@ -25,6 +25,7 @@ const DOT: Record<string, string> = {
   leave: "bg-amber-400 text-gray-900",
   missed: "bg-red-500 text-white",
   weekend: "bg-gray-200 text-gray-500",
+  holiday: "bg-sky-200 text-sky-900",
   future: "border border-gray-200 bg-white text-gray-300",
   today: "ring-2 ring-brand bg-white text-brand",
 }
@@ -34,6 +35,7 @@ const LEGEND = [
   ["Work from home", "bg-slate-500"],
   ["Leave", "bg-amber-400"],
   ["Missed", "bg-red-500"],
+  ["Holiday", "bg-sky-200"],
 ]
 
 function timeOf(iso: string | null) {
@@ -122,7 +124,7 @@ export function AttendancePanel(p: Props) {
           {p.days.map((d) => (
             <div
               key={d.date}
-              title={d.date}
+              title={d.label ? `${d.date}: ${d.label}` : d.date}
               className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[11px] ${DOT[d.kind]}`}
             >
               {d.num}

@@ -1,4 +1,5 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
+import { daysOffToday } from "@/server/employees-people"
 import { requireActor } from "@/lib/access"
 import type { Prisma } from "@prisma/client"
 import { getOrgSettings } from "@/lib/settings"
@@ -65,10 +66,33 @@ export async function getEmployeesDashboard(
     employee: empWhere,
   }
 
+  // Nobody is "yet to check in" on their weekend or a holiday (theirs or the whole workspace's)
+  const off = await daysOffToday(org.id, today)
+  const yetToCheckInP = off.everyone
+    ? Promise.resolve(0)
+    : prisma.employee.count({
+        where: {
+          AND: [
+            empWhere,
+            off.locationIds.length > 0
+              ? { OR: [{ locationId: null }, { locationId: { notIn: off.locationIds } }] }
+              : {},
+            { attendance: { none: { date: today, checkIn: { not: null } } } },
+            {
+              leaveRequests: {
+                none: { status: { in: ["APPROVED", "AUTO_APPROVED"] }, fromDate: { lte: today }, toDate: { gte: today } },
+              },
+            },
+          ],
+        },
+      })
+
   const [
+    yetToCheckIn,
     headcount, newThisMonth, checkedIn, wfh, onLeave, onLeaveTeam,
     pendingLeaves, pendingSheets, byDept, people, depts, locs,
   ] = await Promise.all([
+    yetToCheckInP,
     prisma.employee.count({ where: empWhere }),
     prisma.employee.count({ where: { ...empWhere, joinDate: { gte: monthStart } } }),
     prisma.attendanceRecord.count({
@@ -117,7 +141,7 @@ export async function getEmployeesDashboard(
     workingFromHome: wfh,
     onLeave,
     onLeaveInMyTeam: onLeaveTeam,
-    yetToCheckIn: Math.max(headcount - checkedIn - onLeave, 0),
+    yetToCheckIn,
     asOf: formatTime(now, timezone),
     approvals: [
       ...pendingSheets.map((t) => ({

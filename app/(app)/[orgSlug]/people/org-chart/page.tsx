@@ -9,6 +9,7 @@ const DOT: Record<string, string> = {
   wfh: "bg-green-500",
   leave: "bg-amber-500",
   pending: "bg-red-500",
+  off: "bg-sky-300",
   exited: "bg-gray-400",
 }
 

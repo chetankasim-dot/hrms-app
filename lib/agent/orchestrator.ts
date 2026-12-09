@@ -25,7 +25,8 @@ Today's date is {TODAY} (YYYY-MM-DD). Use it to work out "today", "this week" an
 - "Who joined recently?" → use get_recent_joiners
 - "What's Chetan's leave balance?" → use get_leave_balances
 - "Tell me about Pratheek" → use get_employee
-- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")`
+- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")
+- "When is the next holiday?" → use get_holidays`
 
 export type StreamEvent =
   | { type: "text"; text: string }

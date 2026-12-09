@@ -1,8 +1,10 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 import { Calendar, CheckCircle, XCircle, Clock, Plus, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { available as daysLeft, entitled } from "@/lib/leave-math"
+import { contextFor, dayOff, workingDays, type CalendarData } from "@/lib/calendar"
 import { format } from "date-fns"
 import { applyLeave, approveLeave, rejectLeave, cancelLeave } from "@/server/actions/leave"
 
@@ -12,11 +14,13 @@ type LeaveType = {
   code: string
   daysAllowed: number
   isPaid: boolean
+  isActive?: boolean
 }
 
 type LeaveBalance = {
   id: string
   allocated: number
+  adjusted?: number
   used: number
   pending: number
   carried: number
@@ -60,6 +64,8 @@ type Props = {
   myRequests: LeaveRequest[]
   pendingRequests: PendingRequest[]
   year: number // the current year in the workspace's time zone
+  calendar: CalendarData // weekend days and holidays, so the count matches what the server deducts
+  locationId: string | null
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
@@ -101,7 +107,7 @@ type Tab = "balances" | "apply" | "history" | "approvals"
 
 export function LeaveDashboard({
   orgId, orgSlug, employeeId, employeeName,
-  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year,
+  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year, calendar, locationId,
 }: Props) {
   const [tab, setTab] = useState<Tab>("balances")
   const [isPending, startTransition] = useTransition()
@@ -119,20 +125,23 @@ export function LeaveDashboard({
 
   const selectedBalance = leaveBalances.find((b) => b.leaveType.id === form.leaveTypeId)
   const available = selectedBalance
-    ? selectedBalance.allocated + selectedBalance.carried - selectedBalance.used - selectedBalance.pending
+    ? daysLeft(selectedBalance)
     : 0
 
-  const requestedDays = (() => {
-    if (!form.fromDate || !form.toDate) return 0
-    const start = new Date(form.fromDate + "T00:00:00Z").getTime()
-    const end = new Date(form.toDate + "T00:00:00Z").getTime()
-    if (isNaN(start) || isNaN(end) || end < start) return 0
-    let n = 0
-    for (let t = start; t <= end; t += 86400000) {
-      const day = new Date(t).getUTCDay()
-      if (day !== 0 && day !== 6) n++
+  const dayCtx = useMemo(() => contextFor(calendar, locationId), [calendar, locationId])
+  const { requestedDays, holidaysInRange } = (() => {
+    const none = { requestedDays: 0, holidaysInRange: [] as string[] }
+    if (!form.fromDate || !form.toDate) return none
+    const start = new Date(form.fromDate + "T00:00:00Z")
+    const end = new Date(form.toDate + "T00:00:00Z")
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return none
+    if (end.getTime() - start.getTime() > 366 * 86400000) return none
+    const names: string[] = []
+    for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
+      const off = dayOff(dayCtx, new Date(t))
+      if (off?.kind === "holiday") names.push(off.name)
     }
-    return n
+    return { requestedDays: workingDays(dayCtx, start, end), holidaysInRange: names }
   })()
 
   function showMessage(type: "success" | "error", msg: string) {
@@ -246,8 +255,9 @@ export function LeaveDashboard({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {leaveBalances.map((b) => {
-              const remaining = b.allocated + b.carried - b.used
-              const pct = b.allocated > 0 ? Math.round((b.used / b.allocated) * 100) : 0
+              const total = entitled(b)
+              const remaining = total - b.used
+              const pct = total > 0 ? Math.round((b.used / total) * 100) : 0
               const barColor = LEAVE_BAR_COLORS[b.leaveType.code] ?? "bg-gray-400"
               const cardColor = LEAVE_COLORS[b.leaveType.code] ?? "bg-gray-50 border-gray-100"
               return (
@@ -255,7 +265,7 @@ export function LeaveDashboard({
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="font-semibold text-sm">{b.leaveType.name}</p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}</p>
+                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}{b.leaveType.isActive === false ? " · Archived" : ""}</p>
                     </div>
                     <span className="text-2xl font-bold">{remaining}</span>
                   </div>
@@ -266,7 +276,7 @@ export function LeaveDashboard({
                     </div>
                     <div className="flex justify-between mt-1.5 text-[10px] text-gray-500">
                       <span>Used: {b.used} days</span>
-                      <span>Total: {b.allocated} days</span>
+                      <span>Total: {total} days</span>
                     </div>
                   </div>
                   {b.pending > 0 && (
@@ -298,7 +308,7 @@ export function LeaveDashboard({
               <div className="grid grid-cols-3 gap-2 mt-2">
                 {leaveTypes.map((lt) => {
                   const bal = leaveBalances.find((b) => b.leaveType.id === lt.id)
-                  const avail = bal ? bal.allocated + bal.carried - bal.used - bal.pending : 0
+                  const avail = bal ? daysLeft(bal) : 0
                   return (
                     <button
                       key={lt.id}
@@ -353,6 +363,11 @@ export function LeaveDashboard({
                 <span>{requestedDays} day{requestedDays > 1 ? "s" : ""} requested</span>
                 <span>{available} available</span>
               </div>
+            )}
+            {holidaysInRange.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Not counted: {holidaysInRange.join(", ")} (holiday{holidaysInRange.length > 1 ? "s" : ""}).
+              </p>
             )}
 
             <div>

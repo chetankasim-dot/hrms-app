@@ -3,6 +3,9 @@ import type { Prisma } from "@prisma/client"
 import { subDays, format } from "date-fns"
 import { getOrgSettings } from "@/lib/settings"
 import { orgMonthStart, orgToday, orgYear } from "@/lib/dates"
+import { balancesFor, available } from "@/lib/leave-balances"
+import { loadCalendar, WEEKDAY_NAMES } from "@/lib/holidays"
+import { isoDay } from "@/lib/dates"
 
 export type AgentTool = {
   name: string
@@ -76,6 +79,18 @@ export const AGENT_TOOLS: AgentTool[] = [
     },
   },
   {
+    name: "get_holidays",
+    description: "List upcoming holidays (or holidays in a date range) and the workspace's weekend days. Use for 'when is the next holiday', 'holidays this month', 'is Friday a holiday', 'what is our weekend'. Read-only.",
+    input_schema: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Start date, YYYY-MM-DD. Defaults to today." },
+        to: { type: "string", description: "End date, YYYY-MM-DD. Defaults to one year after the start." },
+      },
+      required: [],
+    },
+  },
+  {
     name: "get_leave_schedule",
     description: "Get who is on approved leave on a date or within a date range. Use for 'who is on leave today', 'how many are on leave', 'who is off this week', 'who in my team is on leave'. Omit from/to for today. Use scope 'my_team' when the user says 'my team' or 'my reports'.",
     input_schema: {
@@ -139,31 +154,20 @@ function nameWhere(name: string): Prisma.EmployeeWhereInput {
   }
 }
 
-// Real balances where they exist, otherwise the default allowance, matching the Leave page
-async function balancesOrDefaults(
-  real: { leaveTypeId: string; allocated: number; carried: number; used: number }[],
-  orgId: string
-) {
-  const types = await unscopedPrisma.leaveType.findMany({
-    where: { orgId },
-    select: { id: true, name: true, code: true, daysAllowed: true },
-    orderBy: { name: "asc" },
-  })
-  const byType = new Map(real.map((b) => [b.leaveTypeId, b] as const))
-  return types.map((lt) => {
-    const b = byType.get(lt.id)
-    const allocated = b ? b.allocated : lt.daysAllowed
-    const carried = b ? b.carried : 0
-    const used = b ? b.used : 0
-    return {
-      type: lt.name,
-      code: lt.code,
-      allocated,
-      used,
-      remaining: allocated + carried - used,
-      note: b ? undefined : "default allowance, not applied for yet",
-    }
-  })
+// Balances through the same function as the Leave page and the profile page,
+// so all three show the same numbers (missing rows are created, carry forward applied)
+async function leaveBalancesFor(orgId: string, employeeId: string, year: number) {
+  const rows = await balancesFor(orgId, employeeId, year)
+  return rows.map((b) => ({
+    type: b.isActive ? b.name : `${b.name} (archived)`,
+    code: b.code,
+    allocated: b.allocated,
+    adjustedByHr: b.adjusted,
+    carriedForward: b.carried,
+    used: b.used,
+    pending: b.pending,
+    remaining: available(b),
+  }))
 }
 
 export async function executeTool(
@@ -273,9 +277,6 @@ export async function executeTool(
           user: { select: { name: true, email: true } },
           department: { select: { name: true } },
           manager: { include: { user: { select: { name: true } } } },
-          leaveBalances: {
-            where: { year: orgYear(timezone) },
-          },
         },
       })
       if (!employee) return { error: "Employee not found" }
@@ -301,7 +302,7 @@ export async function executeTool(
       return {
         ...base,
         email: employee.user.email,
-        leaveBalances: await balancesOrDefaults(employee.leaveBalances, orgId),
+        leaveBalances: await leaveBalancesFor(orgId, employee.id, orgYear(timezone)),
       }
     }
 
@@ -372,11 +373,6 @@ export async function executeTool(
 
       const employee = await unscopedPrisma.employee.findFirst({
         where,
-        include: {
-          leaveBalances: {
-            where: { year: orgYear(timezone) },
-          },
-        },
       })
       if (!employee) {
         return {
@@ -388,7 +384,43 @@ export async function executeTool(
       return {
         employee: `${employee.firstName} ${employee.lastName}`.trim(),
         year: orgYear(timezone),
-        balances: await balancesOrDefaults(employee.leaveBalances, orgId),
+        balances: await leaveBalancesFor(orgId, employee.id, orgYear(timezone)),
+      }
+    }
+
+    case "get_holidays": {
+      const parse = (v: unknown) => {
+        if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return null
+        const d = new Date(v + "T00:00:00Z")
+        return isNaN(d.getTime()) ? null : d
+      }
+      const from = parse(input.from) ?? orgToday(timezone)
+      let to = parse(input.to) ?? new Date(from.getTime() + 365 * 86400000)
+      if (to < from) to = from
+      if (to.getTime() - from.getTime() > 2 * 366 * 86400000) to = new Date(from.getTime() + 2 * 366 * 86400000)
+
+      const [cal, me, locations] = await Promise.all([
+        loadCalendar(orgId, from, to),
+        viewerUserId
+          ? unscopedPrisma.employee.findFirst({ where: { orgId, userId: viewerUserId }, select: { locationId: true } })
+          : null,
+        unscopedPrisma.location.findMany({ where: { orgId }, select: { id: true, name: true } }),
+      ])
+      const locName = new Map(locations.map((l) => [l.id, l.name] as const))
+      const myLocation = me?.locationId ?? null
+      return {
+        from: isoDay(from),
+        to: isoDay(to),
+        weekendDays: cal.weekendDays.map((d) => WEEKDAY_NAMES[d]),
+        holidays: cal.holidays.slice(0, 50).map((h) => ({
+          date: h.date,
+          weekday: WEEKDAY_NAMES[new Date(h.date + "T00:00:00Z").getUTCDay()],
+          name: h.name,
+          appliesTo: h.locationId ? `${locName.get(h.locationId) ?? "one location"} only` : "everyone",
+          optional: h.isOptional,
+          appliesToYou: h.locationId === null || h.locationId === myLocation,
+        })),
+        note: "Optional holidays are working days unless the person takes leave.",
       }
     }
 
