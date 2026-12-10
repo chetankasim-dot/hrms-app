@@ -4,9 +4,9 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { addGoalComment, addGoalProgress } from "@/server/actions/goals"
 
-const inputCls = "w-full rounded-lg border bg-white px-3 py-2 text-sm"
+const inputCls = "mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-ink"
 const btnCls =
-  "rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800 disabled:opacity-50"
+  "h-10 rounded-lg bg-brand px-4 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
 
 // The owner posts a new value and a short note.
 export function ProgressForm({
@@ -52,16 +52,16 @@ export function ProgressForm({
     <form onSubmit={submit} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block text-sm">
-          <span className="mb-1 block text-gray-600">New value{unit ? ` (${unit})` : ""}</span>
+          <span className="text-muted">New value{unit ? ` (${unit})` : ""}</span>
           <input className={inputCls} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
         </label>
         <label className="block text-sm sm:col-span-2">
-          <span className="mb-1 block text-gray-600">Note</span>
+          <span className="text-muted">Note</span>
           <input className={inputCls} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What changed?" />
         </label>
       </div>
-      {message && <div className="text-sm text-red-600">{message}</div>}
-      {done && <div className="text-sm text-green-700">{done}</div>}
+      {message && <div role="alert" className="text-sm text-red-600">{message}</div>}
+      {done && <div role="status" className="text-sm text-green-700">{done}</div>}
       <button type="submit" disabled={pending} className={btnCls}>
         {pending ? "Saving..." : "Post progress"}
       </button>
@@ -93,10 +93,10 @@ export function CommentForm({ orgSlug, goalId }: { orgSlug: string; goalId: stri
   return (
     <form onSubmit={submit} className="space-y-3">
       <label className="block text-sm">
-        <span className="mb-1 block text-gray-600">Comment</span>
+        <span className="text-muted">Comment</span>
         <textarea className={inputCls} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      {message && <div className="text-sm text-red-600">{message}</div>}
+      {message && <div role="alert" className="text-sm text-red-600">{message}</div>}
       <button type="submit" disabled={pending} className={btnCls}>
         {pending ? "Sending..." : "Add comment"}
       </button>
