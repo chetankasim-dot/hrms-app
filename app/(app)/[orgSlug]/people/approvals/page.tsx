@@ -36,7 +36,7 @@ export default async function ApprovalsPage({
             key={t.label}
             href={`/${orgSlug}/people/approvals${t.key ? "?type=" + t.key : ""}`}
             className={`rounded-lg border px-3 py-1.5 ${
-              sp.type === t.key ? "border-teal-600 bg-teal-50 text-teal-800" : "bg-white text-gray-600"
+              sp.type === t.key ? "border-brand bg-brand-tint text-brand-dark" : "bg-white text-gray-600"
             }`}
           >
             {t.label}

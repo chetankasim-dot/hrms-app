@@ -28,7 +28,7 @@ export function SettingsNav({ orgSlug, groups }: { orgSlug: string; groups: Grou
                     className={cn(
                       "block rounded-lg px-2 py-1.5 text-sm transition-colors",
                       active
-                        ? "bg-black text-white"
+                        ? "bg-ink text-white"
                         : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
                     )}
                   >

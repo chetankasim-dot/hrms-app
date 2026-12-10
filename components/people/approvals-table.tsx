@@ -62,7 +62,7 @@ export function ApprovalsTable({ rows, orgSlug }: { rows: ApprovalRow[]; orgSlug
   }
 
   return (
-    <div className="rounded-xl border bg-white">
+    <div className="rounded-2xl border border-line bg-white">
       <div className="flex items-center justify-between border-b p-4">
         <span className="text-sm text-gray-500">{rows.length} pending</span>
         <div className="flex items-center gap-3">
@@ -70,7 +70,7 @@ export function ApprovalsTable({ rows, orgSlug }: { rows: ApprovalRow[]; orgSlug
           <button
             onClick={approveSelected}
             disabled={pending || selected.size === 0}
-            className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-1.5 text-sm font-medium text-teal-800 disabled:opacity-50"
+            className="rounded-lg border border-brand bg-brand-tint px-4 py-1.5 text-sm font-medium text-brand-dark disabled:opacity-50"
           >
             Approve selected ({selected.size})
           </button>
@@ -99,7 +99,7 @@ export function ApprovalsTable({ rows, orgSlug }: { rows: ApprovalRow[]; orgSlug
                       type="checkbox"
                       checked={selected.has(k)}
                       onChange={() => toggle(k)}
-                      className="h-4 w-4 accent-teal-600"
+                      className="h-4 w-4 accent-brand"
                     />
                   </td>
                   <td className="p-3 font-medium">{r.employeeName}</td>

@@ -92,7 +92,7 @@ export function AdjustLeave({ orgSlug, employeeId, types }: Props) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-md bg-black px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          className="rounded-md bg-brand px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
         >
           {pending ? "Saving…" : "Save adjustment"}
         </button>

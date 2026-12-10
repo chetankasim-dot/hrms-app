@@ -21,9 +21,9 @@ export default async function PeopleLayout({
   }
 
   return (
-    <div className="p-6">
+    <div>
       <PeopleTabs orgSlug={orgSlug} canManage={MANAGE_ROLES.includes(actor.role)} />
-      <div className="mt-6">{children}</div>
+      {children}
     </div>
   )
 }

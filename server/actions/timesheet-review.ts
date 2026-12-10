@@ -2,7 +2,7 @@
 
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
-import { notifyEmployee } from "@/lib/notify"
+import { notifyEmployee, SENT_BACK } from "@/lib/notify"
 import { revalidatePath } from "next/cache"
 import type { Role } from "@prisma/client"
 
@@ -64,7 +64,7 @@ export async function rejectTimesheet(
       await notifyEmployee({
         orgId: actor.orgId,
         employeeId: out.employeeId,
-        title: "Timesheet sent back",
+        title: SENT_BACK.timesheet.title,
         body: `Your timesheet for the week of ${shortDate(out.weekStart)} needs changes. Reason: ${note}`,
         type: "timesheet",
         link: `/${orgSlug}/timesheets`,

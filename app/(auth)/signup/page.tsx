@@ -3,6 +3,9 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { User, Mail, Lock, Building2 } from "lucide-react"
+import { AuthShell, primaryButtonClass } from "@/components/auth/auth-shell"
+import { IconField, PasswordField } from "@/components/auth/fields"
 
 export default function SignupPage() {
   const router = useRouter()
@@ -44,63 +47,48 @@ export default function SignupPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold">Create your workspace</h1>
-          <p className="text-gray-500 text-sm mt-1">Start your 14-day free trial</p>
-        </div>
-
-        {error && (
-          <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="text-xs font-medium text-gray-600">Your name</label>
-            <input type="text" value={form.name}
-              onChange={(e) => setForm(p => ({ ...p, name: e.target.value }))}
-              required placeholder="Priya Sharma"
-              className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-gray-600">Work email</label>
-            <input type="email" value={form.email}
-              onChange={(e) => setForm(p => ({ ...p, email: e.target.value }))}
-              required placeholder="you@company.com"
-              className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-gray-600">Password</label>
-            <input type="password" value={form.password}
-              onChange={(e) => setForm(p => ({ ...p, password: e.target.value }))}
-              required placeholder="At least 8 characters"
-              className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-gray-600">Company name</label>
-            <input type="text" value={form.orgName}
-              onChange={(e) => setForm(p => ({ ...p, orgName: e.target.value }))}
-              required placeholder="Acme Technologies"
-              className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black" />
-            {slug && (
-              <p className="text-xs text-gray-400 mt-1">
-                Workspace: <span className="font-mono text-gray-600">{slug}</span>
-              </p>
-            )}
-          </div>
-          <button type="submit" disabled={isPending}
-            className="w-full h-10 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50">
-            {isPending ? "Creating workspace…" : "Create workspace →"}
-          </button>
-          <p className="text-center text-xs text-gray-500">
-            Already have a workspace?{" "}
-            <Link href="/login" className="text-black underline">Sign in</Link>
-          </p>
-        </form>
+    <AuthShell>
+      <div className="mb-8">
+        <h2 className="text-[30px] font-bold tracking-tight text-ink">Create your workspace</h2>
+        <p className="text-[15px] text-muted mt-2">Start your 14-day free trial. No card needed.</p>
       </div>
-    </div>
+
+      {error && (
+        <div role="alert" className="mb-5 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+          {error}
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <IconField id="name" label="Your name" icon={User} type="text" autoComplete="name"
+          value={form.name}
+          onChange={(e) => setForm(p => ({ ...p, name: e.target.value }))}
+          required placeholder="Priya Sharma" />
+        <IconField id="email" label="Work email" icon={Mail} type="email" autoComplete="email"
+          value={form.email}
+          onChange={(e) => setForm(p => ({ ...p, email: e.target.value }))}
+          required placeholder="you@company.com" />
+        <PasswordField id="password" label="Password" icon={Lock} autoComplete="new-password"
+          value={form.password}
+          onChange={(e) => setForm(p => ({ ...p, password: e.target.value }))}
+          required placeholder="At least 8 characters" />
+        <IconField id="orgName" label="Company name" icon={Building2} type="text" autoComplete="organization"
+          value={form.orgName}
+          onChange={(e) => setForm(p => ({ ...p, orgName: e.target.value }))}
+          required placeholder="Acme Technologies"
+          hint={slug ? (
+            <p className="text-xs text-muted mt-1.5">
+              Workspace address: <span className="font-mono text-ink">{slug}</span>
+            </p>
+          ) : null} />
+        <button type="submit" disabled={isPending} className={`${primaryButtonClass} !mt-7`}>
+          {isPending ? "Creating workspace…" : "Create workspace"}
+        </button>
+        <p className="text-center text-sm text-muted">
+          Already have a workspace?{" "}
+          <Link href="/login" className="font-semibold text-brand hover:text-brand-dark">Sign in</Link>
+        </p>
+      </form>
+    </AuthShell>
   )
 }

@@ -2,10 +2,11 @@ import { notFound } from "next/navigation"
 import { auth } from "@/lib/auth"
 import { getTeamReport } from "@/server/employees-people"
 import { FilterBar } from "@/components/people/dashboard"
+import { ExportButton } from "@/components/people/export-button"
 
 function Card({ title, children, tint }: { title: string; children: React.ReactNode; tint?: boolean }) {
   return (
-    <div className={`rounded-xl border p-4 text-sm ${tint ? "border-teal-600 bg-teal-50" : "bg-white"}`}>
+    <div className={`rounded-xl border p-4 text-sm ${tint ? "border-brand bg-brand-tint" : "bg-white"}`}>
       <div className="mb-3 font-semibold">{title}</div>
       {children}
     </div>
@@ -42,13 +43,21 @@ export default async function ReportsPage({
     notFound()
   }
 
+  const exportParams = new URLSearchParams({ orgSlug })
+  if (sp.department) exportParams.set("department", sp.department)
+  if (sp.location) exportParams.set("location", sp.location)
+  const exportHref = `/api/export/reports?${exportParams.toString()}`
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-xl font-semibold">
           {r.title} · {r.total} members
         </h2>
-        <FilterBar departments={r.departments} locations={r.locationNames} />
+        <div className="flex items-center gap-2">
+          <FilterBar departments={r.departments} locations={r.locationNames} />
+          <ExportButton href={exportHref} />
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

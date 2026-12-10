@@ -92,13 +92,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
 }
 
 const LEAVE_COLORS: Record<string, string> = {
-  CL: "bg-indigo-50 border-indigo-100",
+  CL: "bg-brand-tint border-brand/20",
   SL: "bg-amber-50 border-amber-100",
   EL: "bg-emerald-50 border-emerald-100",
 }
 
 const LEAVE_BAR_COLORS: Record<string, string> = {
-  CL: "bg-indigo-500",
+  CL: "bg-brand",
   SL: "bg-amber-500",
   EL: "bg-emerald-500",
 }
@@ -237,13 +237,13 @@ export function LeaveDashboard({
             className={cn(
               "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
               tab === t.id
-                ? "border-black text-black"
+                ? "border-brand text-ink"
                 : "border-transparent text-gray-500 hover:text-gray-800"
             )}
           >
             {t.label}
             {t.count ? (
-              <span className="h-5 min-w-5 px-1 rounded-full bg-black text-white text-[10px] flex items-center justify-center">
+              <span className="h-5 min-w-5 px-1 rounded-full bg-brand text-white text-[10px] flex items-center justify-center">
                 {t.count}
               </span>
             ) : null}
@@ -270,7 +270,7 @@ export function LeaveDashboard({
                     <span className="text-2xl font-bold">{remaining}</span>
                   </div>
                   <div>
-                    <div className="h-2 rounded-full bg-black/10 overflow-hidden">
+                    <div className="h-2 rounded-full bg-ink/10 overflow-hidden">
                       <div className={cn("h-full rounded-full transition-all", barColor)}
                         style={{ width: Math.min(pct, 100) + "%" }} />
                     </div>
@@ -292,7 +292,7 @@ export function LeaveDashboard({
 
           <button
             onClick={() => setTab("apply")}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800 transition-colors"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-dark transition-colors"
           >
             <Plus className="h-4 w-4" />
             Apply for leave
@@ -302,7 +302,7 @@ export function LeaveDashboard({
 
       {tab === "apply" && (
         <form onSubmit={handleApply} className="space-y-5 max-w-lg">
-          <div className="space-y-4 bg-white border border-gray-200 rounded-xl p-5">
+          <div className="space-y-4 bg-white border border-line rounded-2xl p-5">
             <div>
               <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Leave type</label>
               <div className="grid grid-cols-3 gap-2 mt-2">
@@ -317,7 +317,7 @@ export function LeaveDashboard({
                       className={cn(
                         "p-3 rounded-xl border text-left transition-all",
                         form.leaveTypeId === lt.id
-                          ? "border-black bg-black text-white"
+                          ? "border-brand bg-brand text-white"
                           : "border-gray-200 bg-white hover:border-gray-400"
                       )}
                     >
@@ -337,7 +337,7 @@ export function LeaveDashboard({
                   value={form.fromDate}
                   onChange={(e) => setForm((p) => ({ ...p, fromDate: e.target.value }))}
                   required
-                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black"
+                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
                 />
               </div>
               <div>
@@ -348,7 +348,7 @@ export function LeaveDashboard({
                   min={form.fromDate}
                   onChange={(e) => setForm((p) => ({ ...p, toDate: e.target.value }))}
                   required
-                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black"
+                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
                 />
               </div>
             </div>
@@ -379,7 +379,7 @@ export function LeaveDashboard({
                 onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
                 rows={3}
                 placeholder="Brief reason for leave..."
-                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black resize-none"
+                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 resize-none"
               />
             </div>
           </div>
@@ -388,7 +388,7 @@ export function LeaveDashboard({
             <button
               type="submit"
               disabled={isPending || requestedDays === 0 || requestedDays > available}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors"
             >
               {isPending ? "Submitting…" : "Submit leave request"}
             </button>
@@ -411,13 +411,13 @@ export function LeaveDashboard({
               <p className="font-medium text-gray-500">No leave requests yet</p>
               <button
                 onClick={() => setTab("apply")}
-                className="mt-3 text-sm text-black underline"
+                className="mt-3 text-sm text-ink underline"
               >
                 Apply for leave
               </button>
             </div>
           ) : (
-            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+            <div className="bg-white border border-line rounded-2xl overflow-hidden">
               <div className="grid grid-cols-[1fr_1fr_80px_100px_80px] gap-4 px-4 py-2.5 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <span>Type</span>
                 <span>Dates</span>
@@ -477,7 +477,7 @@ export function LeaveDashboard({
           ) : (
             <div className="space-y-3">
               {pendingRequests.map((req) => (
-                <div key={req.id} className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                <div key={req.id} className="bg-white border border-line rounded-2xl p-4 space-y-3">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-600 flex-shrink-0">
