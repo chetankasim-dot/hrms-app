@@ -94,7 +94,7 @@ export function DirectorySearch({ orgSlug, defaultValue, view, department, locat
           role="combobox"
           aria-expanded={open && shown.length > 0}
           aria-controls="people-suggestions"
-          className="w-full rounded-xl border-2 border-teal-600 bg-white px-4 py-2.5 text-sm"
+          className="w-full rounded-xl border-2 border-brand bg-white px-4 py-2.5 text-sm"
         />
         {view && <input type="hidden" name="view" value={view} />}
         {department && <input type="hidden" name="department" value={department} />}
@@ -105,7 +105,7 @@ export function DirectorySearch({ orgSlug, defaultValue, view, department, locat
         <ul
           id="people-suggestions"
           role="listbox"
-          className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-xl border bg-white shadow-lg"
+          className="absolute left-0 right-0 top-full z-20 mt-1 overflow-hidden rounded-2xl border border-line bg-white shadow-lg"
         >
           {shown.map((s, i) => (
             <li key={s.id} role="option" aria-selected={i === active}>
@@ -115,7 +115,7 @@ export function DirectorySearch({ orgSlug, defaultValue, view, department, locat
                 onClick={() => pick(s)}
                 onMouseEnter={() => setActive(i)}
                 className={`flex w-full items-center justify-between gap-3 px-4 py-2 text-left text-sm ${
-                  i === active ? "bg-teal-50" : "hover:bg-gray-50"
+                  i === active ? "bg-brand-tint" : "hover:bg-gray-50"
                 }`}
               >
                 <span className="truncate font-medium">{s.name}</span>

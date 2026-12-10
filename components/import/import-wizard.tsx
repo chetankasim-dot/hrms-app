@@ -119,12 +119,12 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg">
               <div className={`h-6 w-6 rounded-full flex items-center justify-center text-xs font-bold ${
                 i < step ? "bg-green-500 text-white" :
-                i === step ? "bg-black text-white" :
+                i === step ? "bg-brand text-white" :
                 "bg-gray-100 text-gray-400"
               }`}>
                 {i < step ? "✓" : i + 1}
               </div>
-              <span className={`text-xs font-medium ${i === step ? "text-black" : "text-gray-400"}`}>{s}</span>
+              <span className={`text-xs font-medium ${i === step ? "text-ink" : "text-gray-400"}`}>{s}</span>
             </div>
             {i < STEPS.length - 1 && <div className="h-px w-4 bg-gray-200" />}
           </div>
@@ -133,9 +133,9 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
 
       {/* Status banner */}
       {status && (
-        <div className="flex items-center gap-3 p-3 rounded-xl border border-indigo-200 bg-indigo-50">
-          <RefreshCw className="h-4 w-4 text-indigo-600 animate-spin flex-shrink-0" />
-          <p className="text-sm text-indigo-700 font-medium">{status}</p>
+        <div className="flex items-center gap-3 p-3 rounded-xl border border-brand/20 bg-brand-tint">
+          <RefreshCw className="h-4 w-4 text-brand animate-spin flex-shrink-0" />
+          <p className="text-sm text-brand font-medium">{status}</p>
         </div>
       )}
 
@@ -153,7 +153,7 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
           onClick={() => fileRef.current?.click()}
           onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleFile(f) }}
           onDragOver={(e) => e.preventDefault()}
-          className="flex flex-col items-center justify-center p-16 rounded-xl border-2 border-dashed border-gray-200 hover:border-black hover:bg-gray-50 cursor-pointer transition-all"
+          className="flex flex-col items-center justify-center p-16 rounded-xl border-2 border-dashed border-gray-200 hover:border-brand hover:bg-gray-50 cursor-pointer transition-all"
         >
           <div className="h-14 w-14 rounded-xl bg-gray-100 flex items-center justify-center mb-4">
             <Upload className="h-6 w-6 text-gray-500" />
@@ -194,7 +194,7 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
                       <p className="text-[10px] text-gray-400 truncate">e.g. {rows[0][mapping.csvColumn]}</p>
                     )}
                   </div>
-                  <ArrowRight className={`h-3.5 w-3.5 flex-shrink-0 ${mapping.hrmsField ? "text-black" : "text-gray-200"}`} />
+                  <ArrowRight className={`h-3.5 w-3.5 flex-shrink-0 ${mapping.hrmsField ? "text-ink" : "text-gray-200"}`} />
                   <select
                     value={mapping.hrmsField ?? ""}
                     onChange={(e) => {
@@ -202,8 +202,8 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
                       updated[idx] = { ...mapping, hrmsField: e.target.value || null }
                       setMappings(updated)
                     }}
-                    className={`h-8 px-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-black ${
-                      mapping.hrmsField ? "border-black bg-gray-50 text-black" : "border-gray-200 text-gray-400"
+                    className={`h-8 px-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-brand/20 ${
+                      mapping.hrmsField ? "border-brand bg-gray-50 text-ink" : "border-gray-200 text-gray-400"
                     }`}
                   >
                     <option value="">— Skip —</option>
@@ -222,7 +222,7 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
               <ArrowLeft className="h-3.5 w-3.5" /> Back
             </button>
             <button onClick={handlePreview} disabled={isPending}
-              className="flex items-center gap-2 px-5 py-2 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50">
+              className="flex items-center gap-2 px-5 py-2 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark disabled:opacity-50">
               Preview import <ArrowRight className="h-4 w-4" />
             </button>
           </div>
@@ -316,7 +316,7 @@ export function ImportWizard({ orgId, orgSlug }: Props) {
 
           <div className="flex gap-3">
             <button onClick={() => router.push(`/${orgSlug}/people`)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800">
+              className="flex items-center gap-2 px-5 py-2.5 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark">
               View employees →
             </button>
             <button onClick={() => router.push(`/${orgSlug}`)}

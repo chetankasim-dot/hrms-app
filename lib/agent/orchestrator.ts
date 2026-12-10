@@ -5,6 +5,11 @@ import { isoDay, orgToday } from "@/lib/dates"
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
+// Set AGENT_MODEL to change the model without a code change. The default is the model this
+// assistant was built and tested with; moving to a newer one needs its own check of the
+// request settings (see the Claude model migration notes) before it becomes the default.
+const MODEL = process.env.AGENT_MODEL?.trim() || "claude-opus-4-5"
+
 const SYSTEM_PROMPT = `You are an intelligent HR assistant for {ORG_NAME}. You help HR teams and employees get instant answers about their workforce using natural language.
 
 You have access to real employee data for {ORG_NAME}. Always use your tools to fetch live data before answering — never guess or make up numbers.
@@ -25,7 +30,8 @@ Today's date is {TODAY} (YYYY-MM-DD). Use it to work out "today", "this week" an
 - "Who joined recently?" → use get_recent_joiners
 - "What's Chetan's leave balance?" → use get_leave_balances
 - "Tell me about Pratheek" → use get_employee
-- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")`
+- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")
+- "When is the next holiday?" → use get_holidays`
 
 export type StreamEvent =
   | { type: "text"; text: string }
@@ -40,7 +46,8 @@ export async function* runAgent(
   orgName: string,
   history: Array<{ role: "user" | "assistant"; content: string }>,
   userId?: string,
-  userRole?: string
+  userRole?: string,
+  signal?: AbortSignal // aborted when the user presses Stop or leaves the page
 ): AsyncGenerator<StreamEvent> {
   const { timezone } = await getOrgSettings(orgId)
   const today = isoDay(orgToday(timezone))
@@ -63,16 +70,20 @@ export async function* runAgent(
   const MAX_ITERATIONS = 5
 
   while (iterations < MAX_ITERATIONS) {
+    if (signal?.aborted) return
     iterations++
 
     // Real streaming: each piece of text is passed on as soon as Claude produces it
-    const stream = anthropic.messages.stream({
-      model: "claude-opus-4-5",
-      max_tokens: 2048,
-      system: systemPrompt,
-      tools,
-      messages,
-    })
+    const stream = anthropic.messages.stream(
+      {
+        model: MODEL,
+        max_tokens: 2048,
+        system: systemPrompt,
+        tools,
+        messages,
+      },
+      { signal }
+    )
 
     for await (const event of stream) {
       if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
@@ -95,6 +106,7 @@ export async function* runAgent(
     const toolResults: Anthropic.ToolResultBlockParam[] = []
 
     for (const toolUse of toolUseBlocks) {
+      if (signal?.aborted) return
       yield { type: "tool_start", toolName: toolUse.name }
 
       try {

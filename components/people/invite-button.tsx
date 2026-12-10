@@ -33,7 +33,7 @@ export function InviteButton({ orgSlug, employeeId }: { orgSlug: string; employe
       <button
         onClick={create}
         disabled={pending}
-        className="rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 font-medium text-teal-800 disabled:opacity-50"
+        className="rounded-lg border border-brand bg-brand-tint px-4 py-2 font-medium text-brand-dark disabled:opacity-50"
       >
         {pending ? "Creating..." : link ? "Create a new link" : "Invite to sign in"}
       </button>
@@ -42,7 +42,7 @@ export function InviteButton({ orgSlug, employeeId }: { orgSlug: string; employe
         <div className="space-y-1">
           <input readOnly value={link} onFocus={(e) => e.target.select()} className="w-full rounded-lg border bg-white px-3 py-2 text-xs" />
           <div className="flex items-center gap-3">
-            <button onClick={copy} className="text-teal-700 underline">Copy link</button>
+            <button onClick={copy} className="text-brand underline">Copy link</button>
             {copied && <span className="text-green-700">Copied</span>}
           </div>
           <div className="text-gray-500">Valid for 7 days, one use only. Send it to the person yourself.</div>

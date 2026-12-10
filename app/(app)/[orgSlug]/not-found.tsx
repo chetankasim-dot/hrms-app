@@ -15,7 +15,7 @@ export default function NotFound() {
       </p>
       <Link
         href={slug ? `/${slug}` : "/login"}
-        className="mt-5 inline-block rounded-lg border border-teal-600 bg-teal-50 px-4 py-2 text-sm font-medium text-teal-800"
+        className="mt-5 inline-block rounded-lg border border-brand bg-brand-tint px-4 py-2 text-sm font-medium text-brand-dark"
       >
         Back to Home
       </Link>

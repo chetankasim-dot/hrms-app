@@ -43,7 +43,7 @@ export default function InvitePage() {
             <p className="text-sm text-green-700">You can now sign in with your email and password.</p>
             <Link
               href="/login"
-              className="block w-full h-10 leading-10 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800"
+              className="block w-full h-10 leading-10 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark"
             >
               Go to sign in
             </Link>
@@ -64,7 +64,7 @@ export default function InvitePage() {
                 required
                 minLength={10}
                 autoComplete="new-password"
-                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
               />
               <p className="mt-1 text-xs text-gray-400">At least 10 characters</p>
             </div>
@@ -76,13 +76,13 @@ export default function InvitePage() {
                 onChange={(e) => setConfirm(e.target.value)}
                 required
                 autoComplete="new-password"
-                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-black"
+                className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
               />
             </div>
             <button
               type="submit"
               disabled={isPending}
-              className="w-full h-10 rounded-lg bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
+              className="w-full h-10 rounded-lg bg-brand text-white text-sm font-medium hover:bg-brand-dark disabled:opacity-50"
             >
               {isPending ? "Saving…" : "Set password"}
             </button>

@@ -2,7 +2,10 @@
 
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
-import { notifyEmployee } from "@/lib/notify"
+import { notifyEmployee, SENT_BACK } from "@/lib/notify"
+import { ensureBalances } from "@/lib/leave-balances"
+import { employeeContext, workingDays } from "@/lib/holidays"
+import { available } from "@/lib/leave-math"
 import { revalidatePath } from "next/cache"
 import type { Prisma, Role } from "@prisma/client"
 
@@ -41,16 +44,6 @@ function parseDate(s: string): Date | null {
   const d = new Date(s)
   if (isNaN(d.getTime())) return null
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
-}
-
-// Counts Monday to Friday only
-function workingDays(from: Date, to: Date): number {
-  let n = 0
-  for (let t = from.getTime(); t <= to.getTime(); t += DAY) {
-    const day = new Date(t).getUTCDay()
-    if (day !== 0 && day !== 6) n++
-  }
-  return n
 }
 
 type LeaveRow = { employeeId: string; leaveTypeId: string; fromDate: Date; days: number }
@@ -109,40 +102,25 @@ export async function applyLeave(data: {
     if (from.getUTCFullYear() !== to.getUTCFullYear())
       throw new UserError("Leave cannot span two calendar years. Submit two requests.")
 
-    const days = workingDays(from, to)
+    // Weekend days from the workspace settings, and holidays for this person's location
+    // plus workspace-wide ones. Optional holidays still count as working days.
+    const calendar = await employeeContext(actor.orgId, actor.employeeId, from, to)
+    const days = workingDays(calendar, from, to)
     if (days === 0) throw new UserError("The selected dates have no working days")
 
     const leaveType = await unscopedPrisma.leaveType.findFirst({
       where: { id: data.leaveTypeId, orgId: actor.orgId },
-      select: { id: true },
+      select: { id: true, isActive: true },
     })
     if (!leaveType) throw new UserError("Leave type not found")
+    if (!leaveType.isActive) throw new UserError("This leave type is no longer offered")
 
     const employeeId = actor.employeeId
     const year = from.getUTCFullYear()
 
-    // Create this year's balances the first time they are needed (for example January leave booked in December)
-    const hasBalances = await unscopedPrisma.leaveBalance.count({
-      where: { orgId: actor.orgId, employeeId, year },
-    })
-    if (hasBalances === 0) {
-      const types = await unscopedPrisma.leaveType.findMany({ where: { orgId: actor.orgId } })
-      if (types.length > 0) {
-        await unscopedPrisma.leaveBalance.createMany({
-          data: types.map((lt) => ({
-            orgId: actor.orgId,
-            employeeId,
-            leaveTypeId: lt.id,
-            year,
-            allocated: lt.daysAllowed,
-            used: 0,
-            pending: 0,
-            carried: 0,
-          })),
-          skipDuplicates: true,
-        })
-      }
-    }
+    // Create the year's balances the first time they are needed (for example January leave
+    // booked in December), with any carry forward. Shared with the profile page and the chat.
+    await ensureBalances(unscopedPrisma, actor.orgId, [employeeId], year)
 
     await withRetry(() => unscopedPrisma.$transaction(
       async (tx) => {
@@ -150,8 +128,11 @@ export async function applyLeave(data: {
           where: { orgId: actor.orgId, employeeId, leaveTypeId: leaveType.id, year },
         })
         if (!balance) throw new UserError("No leave balance found")
-        const available = balance.allocated + balance.carried - balance.used - balance.pending
-        if (days > available) throw new UserError("Insufficient balance. Available: " + available + " days")
+        // Checked again inside the transaction in case the type was archived a moment ago
+        const stillOffered = await tx.leaveType.count({ where: { id: leaveType.id, isActive: true } })
+        if (!stillOffered) throw new UserError("This leave type is no longer offered")
+        const left = available(balance)
+        if (days > left) throw new UserError("Insufficient balance. Available: " + left + " days")
 
         const overlap = await tx.leaveRequest.findFirst({
           where: {
@@ -275,7 +256,7 @@ export async function rejectLeave(data: { requestId: string; reason: string; org
       await notifyEmployee({
         orgId: actor.orgId,
         employeeId: out.employeeId,
-        title: "Leave rejected",
+        title: SENT_BACK.leave.title,
         body: `Your leave of ${out.days} day${out.days === 1 ? "" : "s"} from ${shortDate(out.from)} was rejected.${reason ? " Reason: " + reason : ""}`,
         type: "leave",
         link: `/${actor.orgSlug}/leave`,
