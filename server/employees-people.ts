@@ -2,7 +2,7 @@ import { unscopedPrisma as prisma } from "@/lib/prisma"
 import { entitled } from "@/lib/leave-math"
 import { loadCalendar, contextFor, dayOff } from "@/lib/holidays"
 import type { Prisma } from "@prisma/client"
-import { requireActor } from "@/lib/access"
+import { requireActor, type Actor } from "@/lib/access"
 import type { Role } from "@prisma/client"
 import { getOrgSettings } from "@/lib/settings"
 import { orgToday } from "@/lib/dates"
@@ -14,7 +14,7 @@ const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
 const WEEKLY_HOURS = 40
 const DAY = 86400000
-const ACTIVE_STATUSES = ["ACTIVE", "ON_LEAVE", "NOTICE_PERIOD"] as const
+export const ACTIVE_STATUSES = ["ACTIVE", "ON_LEAVE", "NOTICE_PERIOD"] as const
 const ci = "insensitive" as const
 
 // Today in the workspace's time zone, as midnight UTC
@@ -100,15 +100,20 @@ export async function daysOffToday(orgId: string, today: Date) {
   }
 }
 
+/** Leave that has someone off today: approved and covering today's date. */
+export function onLeaveTodayWhere(orgId: string, today: Date): Prisma.LeaveRequestWhereInput {
+  return {
+    orgId,
+    status: { in: ["APPROVED", "AUTO_APPROVED"] },
+    fromDate: { lte: today },
+    toDate: { gte: today },
+  }
+}
+
 export async function liveStatus(orgId: string, today: Date) {
   const [leaves, att, off] = await Promise.all([
     prisma.leaveRequest.findMany({
-      where: {
-        orgId,
-        status: { in: ["APPROVED", "AUTO_APPROVED"] },
-        fromDate: { lte: today },
-        toDate: { gte: today },
-      },
+      where: onLeaveTodayWhere(orgId, today),
       select: { employeeId: true, toDate: true },
     }),
     prisma.attendanceRecord.findMany({
@@ -261,28 +266,41 @@ export type ApprovalRow = {
   checkLabel: string
 }
 
+// Who may open the Approvals page
+export const APPROVER_ROLES: Role[] = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"]
+export const canApprove = (role: string) => (APPROVER_ROLES as string[]).includes(role)
+
+/**
+ * Which requests an approver sees: HR roles see every request in the workspace, a plain
+ * manager only those from their direct reports. Home counts with the same rule.
+ */
+export function approvalScope(actor: Pick<Actor, "role" | "employeeId">): { employee?: Prisma.EmployeeWhereInput } {
+  return actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId ?? "none" } } : {}
+}
+
+// The Approvals page lists up to this many of each kind
+export const APPROVAL_PAGE_LIMIT = 50
+
 export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: string) {
-  const actor = await requireActor(orgSlug, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
+  const actor = await requireActor(orgSlug, APPROVER_ROLES)
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
   if (!org) throw new Error("Not found")
-  // A plain manager only sees requests from their direct reports
-  const approvalScope =
-    actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId ?? "none" } } : {}
+  const scope = approvalScope(actor)
   const today = await todayFor(org.id)
   const year = today.getUTCFullYear()
 
   const [leaves, sheets] = await Promise.all([
     prisma.leaveRequest.findMany({
-      where: { orgId: org.id, status: "PENDING", ...approvalScope },
+      where: { orgId: org.id, status: "PENDING", ...scope },
       include: { employee: true, leaveType: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
-      take: 50,
+      take: APPROVAL_PAGE_LIMIT,
     }),
     prisma.timesheet.findMany({
-      where: { orgId: org.id, status: SUBMITTED, ...approvalScope },
+      where: { orgId: org.id, status: SUBMITTED, ...scope },
       include: { employee: true },
       orderBy: { createdAt: "asc" },
-      take: 50,
+      take: APPROVAL_PAGE_LIMIT,
     }),
   ])
 

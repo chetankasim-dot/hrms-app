@@ -2,7 +2,7 @@
 
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
-import { notifyEmployee } from "@/lib/notify"
+import { notifyEmployee, SENT_BACK } from "@/lib/notify"
 import { ensureBalances } from "@/lib/leave-balances"
 import { employeeContext, workingDays } from "@/lib/holidays"
 import { available } from "@/lib/leave-math"
@@ -256,7 +256,7 @@ export async function rejectLeave(data: { requestId: string; reason: string; org
       await notifyEmployee({
         orgId: actor.orgId,
         employeeId: out.employeeId,
-        title: "Leave rejected",
+        title: SENT_BACK.leave.title,
         body: `Your leave of ${out.days} day${out.days === 1 ? "" : "s"} from ${shortDate(out.from)} was rejected.${reason ? " Reason: " + reason : ""}`,
         type: "leave",
         link: `/${actor.orgSlug}/leave`,

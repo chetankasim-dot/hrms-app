@@ -1,5 +1,6 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
-import { daysOffToday } from "@/server/employees-people"
+import { daysOffToday, approvalScope, canApprove as canApproveRole } from "@/server/employees-people"
+import { recentJoiners, upcomingBirthdays } from "@/lib/celebrations"
 import { requireActor } from "@/lib/access"
 import type { Prisma } from "@prisma/client"
 import { getOrgSettings } from "@/lib/settings"
@@ -7,7 +8,6 @@ import { formatDay, formatTime, orgMonthStart, orgToday } from "@/lib/dates"
 
 const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
-const APPROVER_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"]
 
 export type DashboardData = {
   headcount: number
@@ -37,17 +37,14 @@ export async function getEmployeesDashboard(
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
   if (!org) throw new Error("Not found")
 
-  const canApprove = APPROVER_ROLES.includes(actor.role)
-  // A plain manager only sees requests from their direct reports
-  const reportScope: Prisma.EmployeeWhereInput =
-    actor.role === "MANAGER" ? { managerId: actor.employeeId ?? "none" } : {}
+  const canApprove = canApproveRole(actor.role)
+  // The same scope as the Approvals page: a plain manager only sees their direct reports
+  const scope = approvalScope(actor)
 
   const { timezone } = await getOrgSettings(org.id)
   const now = new Date()
   const today = orgToday(timezone, now)
   const monthStart = orgMonthStart(timezone, now)
-  const weekAhead = new Date(today.getTime() + 7 * 86400000)
-  const monthAgo = new Date(today.getTime() - 30 * 86400000)
 
   const empWhere: Prisma.EmployeeWhereInput = {
     orgId: org.id,
@@ -109,7 +106,7 @@ export async function getEmployeesDashboard(
       : Promise.resolve(0),
     canApprove
       ? prisma.leaveRequest.findMany({
-          where: { orgId: org.id, status: "PENDING", employee: reportScope },
+          where: { orgId: org.id, status: "PENDING", ...scope },
           include: { employee: true },
           orderBy: { createdAt: "asc" },
           take: 10,
@@ -117,7 +114,7 @@ export async function getEmployeesDashboard(
       : Promise.resolve([]),
     canApprove
       ? prisma.timesheet.findMany({
-          where: { orgId: org.id, status: SUBMITTED, employee: reportScope },
+          where: { orgId: org.id, status: SUBMITTED, ...scope },
           include: { employee: true },
           orderBy: { createdAt: "asc" },
           take: 10,
@@ -159,18 +156,8 @@ export async function getEmployeesDashboard(
       }))
       .sort((a, b) => b.count - a.count),
     celebrations: {
-      birthdays: people
-        .filter((p) => {
-          if (!p.dateOfBirth) return false
-          // Check this year's and next year's date, so early-January birthdays show in late December
-          const dob = p.dateOfBirth
-          return [0, 1].some((add) => {
-            const next = new Date(Date.UTC(today.getUTCFullYear() + add, dob.getUTCMonth(), dob.getUTCDate()))
-            return next >= today && next <= weekAhead
-          })
-        })
-        .map(nameOf),
-      newHires: people.filter((p) => p.joinDate && p.joinDate >= monthAgo).map(nameOf),
+      birthdays: upcomingBirthdays(people, today).map((b) => nameOf(b.person)),
+      newHires: recentJoiners(people, today).map(nameOf),
     },
     departments: depts.map((d) => d.name).sort(),
     locations: locs.map((l) => l.name).sort(),
