@@ -1,5 +1,12 @@
 import { unscopedPrisma } from "@/lib/prisma"
 
+// Titles of notices that tell someone a request came back to them. Home counts the unread ones,
+// so the actions and Home must use these constants rather than their own strings.
+export const SENT_BACK = {
+  leave: { type: "leave", title: "Leave rejected" },
+  timesheet: { type: "timesheet", title: "Timesheet sent back" },
+} as const
+
 type Notice = {
   orgId: string
   employeeId: string // the person who should be told
