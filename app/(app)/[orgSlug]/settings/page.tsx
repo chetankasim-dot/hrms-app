@@ -7,6 +7,7 @@ const SECTIONS = [
   { href: "/settings/users", label: "Users and roles", note: "Change roles, switch accounts on or off, manage invites." },
   { href: "/settings/leave", label: "Leave policy", note: "Leave types, days per year, carry forward." },
   { href: "/settings/holidays", label: "Holidays and working week", note: "Holidays by year and location, weekend days." },
+  { href: "/settings/approvals", label: "Approvals", note: "Who approves leave and timesheets, and when to remind them." },
 ]
 
 export default async function Page({ params }: { params: Promise<{ orgSlug: string }> }) {
