@@ -1,10 +1,12 @@
 "use client"
 
 import { useState, useRef, useEffect } from "react"
-import { ArrowUp, Bot, Zap, Users, BarChart2, Calendar, Search, Sparkles } from "lucide-react"
+import { ArrowUp, Bot, Zap, Users, BarChart2, Calendar, Search, Sparkles, History, Pencil, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { deleteConversation, loadConversation, renameConversation } from "@/server/actions/chat"
+import type { ConversationSummary, StoredMessage } from "@/lib/agent/conversations"
 
 type Message = {
   id: string
@@ -19,6 +21,25 @@ type Props = {
   orgSlug: string
   orgId: string
   userName: string
+  enabled: boolean // the assistant can be switched off in Settings
+  prompts: string[] // quick prompts for this person's role, from Settings
+  recent: ConversationSummary[]
+  initialConversationId: string | null
+  initialMessages: StoredMessage[]
+}
+
+const PROMPT_ICONS = [Users, Calendar, BarChart2, Search]
+
+// Keeps ?chat=<id> in the address bar so a reload reopens the same conversation
+function setChatParam(id: string | null) {
+  const url = new URL(window.location.href)
+  if (id) url.searchParams.set("chat", id)
+  else url.searchParams.delete("chat")
+  window.history.replaceState(window.history.state, "", url.toString())
+}
+
+function shortDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -32,8 +53,12 @@ const TOOL_LABELS: Record<string, string> = {
   get_holidays: "Checking holidays",
 }
 
-export function AgentHome({ orgName, orgSlug }: Props) {
-  const [messages, setMessages] = useState<Message[]>([])
+export function AgentHome({ orgName, orgSlug, enabled, prompts, recent, initialConversationId, initialMessages }: Props) {
+  const [messages, setMessages] = useState<Message[]>(initialMessages)
+  const [conversationId, setConversationId] = useState<string | null>(initialConversationId)
+  const [chats, setChats] = useState<ConversationSummary[]>(recent)
+  const [showHistory, setShowHistory] = useState(false)
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [input, setInput] = useState("")
   const [isStreaming, setIsStreaming] = useState(false)
   const [activeToolName, setActiveToolName] = useState<string | null>(null)
@@ -41,12 +66,47 @@ export function AgentHome({ orgName, orgSlug }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  const SUGGESTIONS = [
-    { icon: <Users className="h-4 w-4" />, text: "How many employees do we have and what departments?" },
-    { icon: <Search className="h-4 w-4" />, text: "Show me everyone in the HR team" },
-    { icon: <BarChart2 className="h-4 w-4" />, text: "Who joined in the last 6 months?" },
-    { icon: <Calendar className="h-4 w-4" />, text: "Who is on leave today?" },
-  ]
+  const SUGGESTIONS = prompts.map((text, i) => {
+    const Icon = PROMPT_ICONS[i % PROMPT_ICONS.length]
+    return { icon: <Icon className="h-4 w-4" />, text }
+  })
+
+  function newChat() {
+    setMessages([])
+    setConversationId(null)
+    setChatParam(null)
+    setShowHistory(false)
+  }
+
+  async function openChat(id: string) {
+    setHistoryError(null)
+    const rows = await loadConversation(orgSlug, id)
+    if (!rows) {
+      setHistoryError("That chat no longer exists.")
+      setChats((c) => c.filter((x) => x.id !== id))
+      return
+    }
+    setMessages(rows)
+    setConversationId(id)
+    setChatParam(id)
+    setShowHistory(false)
+  }
+
+  async function renameChat(c: ConversationSummary) {
+    const next = window.prompt("Name this chat", c.title)
+    if (next == null || !next.trim()) return
+    const r = await renameConversation(orgSlug, c.id, next)
+    if (r.ok) setChats((list) => list.map((x) => (x.id === c.id ? { ...x, title: next.trim().slice(0, 80) } : x)))
+    else setHistoryError(r.message)
+  }
+
+  async function removeChat(c: ConversationSummary) {
+    if (!window.confirm(`Delete "${c.title}"? Its messages are deleted too.`)) return
+    const r = await deleteConversation(orgSlug, c.id)
+    if (!r.ok) { setHistoryError(r.message); return }
+    setChats((list) => list.filter((x) => x.id !== c.id))
+    if (c.id === conversationId) newChat()
+  }
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -81,7 +141,6 @@ export function AgentHome({ orgName, orgSlug }: Props) {
     setIsStreaming(true)
     setActiveToolName(null)
 
-    const history = messages.map((m) => ({ role: m.role, content: m.content }))
     const controller = new AbortController()
     abortRef.current = controller
 
@@ -89,10 +148,18 @@ export function AgentHome({ orgName, orgSlug }: Props) {
       const res = await fetch("/api/agent", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, orgSlug, history }),
+        // Only the conversation id: the server reads earlier messages from the database
+        body: JSON.stringify({ message: text, orgSlug, conversationId }),
         signal: controller.signal,
       })
 
+      if (res.status === 404 && conversationId) {
+        // The chat was deleted elsewhere: start again so the next question works
+        setConversationId(null)
+        setChatParam(null)
+        throw new Error("That chat no longer exists. Ask again to start a new one.")
+      }
+      if (res.status === 403) throw new Error("The assistant is switched off for your account.")
       if (!res.ok || !res.body) throw new Error("HTTP " + res.status)
 
       const reader = res.body.getReader()
@@ -113,7 +180,16 @@ export function AgentHome({ orgName, orgSlug }: Props) {
           if (!line.startsWith("data: ")) continue
           try {
             const event = JSON.parse(line.slice(6))
-            if (event.type === "text") {
+            if (event.type === "conversation") {
+              const id: string = event.id
+              setConversationId(id)
+              setChatParam(id)
+              setChats((list) =>
+                list.some((c) => c.id === id)
+                  ? [{ ...list.find((c) => c.id === id)!, updatedAt: new Date().toISOString() }, ...list.filter((c) => c.id !== id)]
+                  : [{ id, title: event.title ?? text.slice(0, 60), updatedAt: new Date().toISOString() }, ...list]
+              )
+            } else if (event.type === "text") {
               const chunk: string = event.text
               setMessages((prev) =>
                 prev.map((m) =>
@@ -149,13 +225,15 @@ export function AgentHome({ orgName, orgSlug }: Props) {
       )
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
+        const msg = (err as Error).message?.startsWith("HTTP") || !(err as Error).message
+          ? "Something went wrong. Please try again."
+          : (err as Error).message
         setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantMsg.id
-              ? { ...m, content: "Something went wrong. Please try again.", streaming: false }
-              : m
-          )
+          prev.map((m) => (m.id === assistantMsg.id ? { ...m, content: msg, streaming: false } : m))
         )
+      } else {
+        // Stopped: keep what arrived, it is saved on the server too
+        setMessages((prev) => prev.map((m) => (m.id === assistantMsg.id ? { ...m, streaming: false } : m)))
       }
     } finally {
       setIsStreaming(false)
@@ -185,18 +263,66 @@ export function AgentHome({ orgName, orgSlug }: Props) {
           <h2 className="text-[15px] font-semibold text-ink">HR assistant</h2>
           <p className="text-xs text-muted truncate">Ask anything about {orgName}&apos;s people and HR data</p>
         </div>
-        {hasMessages && !isStreaming && (
-          <button
-            type="button"
-            onClick={() => setMessages([])}
-            className="ml-auto h-9 px-3 rounded-lg border border-gray-300 text-sm font-medium text-ink hover:bg-page"
-          >
-            New chat
-          </button>
+        {enabled && (
+          <div className="ml-auto flex items-center gap-2">
+            {chats.length > 0 && (
+              <button
+                type="button"
+                onClick={() => { setShowHistory((v) => !v); setHistoryError(null) }}
+                aria-expanded={showHistory}
+                className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 text-sm font-medium text-ink hover:bg-page"
+              >
+                <History className="h-4 w-4" aria-hidden /> Recent
+              </button>
+            )}
+            {hasMessages && !isStreaming && (
+              <button
+                type="button"
+                onClick={newChat}
+                className="h-9 px-3 rounded-lg border border-gray-300 text-sm font-medium text-ink hover:bg-page"
+              >
+                New chat
+              </button>
+            )}
+          </div>
         )}
       </div>
 
-      {!hasMessages && (
+      {!enabled && (
+        <div className="flex-1 flex items-center justify-center px-5 py-6 text-center">
+          <p className="text-sm text-muted">The assistant is switched off for your account. Ask an admin if you need it.</p>
+        </div>
+      )}
+
+      {enabled && showHistory && (
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted mb-2">Your recent chats</p>
+          <p className="text-xs text-muted mb-3">Only you can see these. Chats are deleted 90 days after the last message.</p>
+          {historyError && <p role="alert" className="mb-2 text-sm text-red-600">{historyError}</p>}
+          <ul className="divide-y divide-line">
+            {chats.map((c) => (
+              <li key={c.id} className="flex items-center gap-2 py-2">
+                <button
+                  type="button"
+                  onClick={() => openChat(c.id)}
+                  className={cn("min-w-0 flex-1 text-left text-sm hover:text-brand", c.id === conversationId && "font-semibold")}
+                >
+                  <span className="block truncate text-ink">{c.title}</span>
+                  <span className="text-xs text-muted">{shortDate(c.updatedAt)}</span>
+                </button>
+                <button type="button" onClick={() => renameChat(c)} aria-label={`Rename ${c.title}`} className="h-8 w-8 rounded-lg text-muted hover:bg-page flex items-center justify-center">
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button type="button" onClick={() => removeChat(c)} aria-label={`Delete ${c.title}`} className="h-8 w-8 rounded-lg text-muted hover:bg-page hover:text-red-600 flex items-center justify-center">
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {enabled && !showHistory && !hasMessages && (
         <div className="flex-1 flex flex-col justify-center px-5 py-6">
           <p className="text-xs font-bold uppercase tracking-[0.12em] text-muted mb-3">Try asking</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -218,7 +344,7 @@ export function AgentHome({ orgName, orgSlug }: Props) {
         </div>
       )}
 
-      {hasMessages && (
+      {enabled && !showHistory && hasMessages && (
         <div className="flex-1 overflow-y-auto px-5 py-6">
           <div className="max-w-3xl mx-auto space-y-6">
             {messages.map((msg) => (
@@ -287,6 +413,7 @@ export function AgentHome({ orgName, orgSlug }: Props) {
         </div>
       )}
 
+      {enabled && (
       <div className="border-t border-line bg-white px-3 sm:px-5 pt-3 pb-3 sm:pb-4">
         <div className="max-w-3xl mx-auto">
           <div className={cn(
@@ -333,6 +460,7 @@ export function AgentHome({ orgName, orgSlug }: Props) {
           </p>
         </div>
       </div>
+      )}
     </section>
   )
 }

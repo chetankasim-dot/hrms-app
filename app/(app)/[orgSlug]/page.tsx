@@ -6,6 +6,7 @@ import { getOrg } from "@/lib/tenant"
 import { requireActor } from "@/lib/access"
 import { unscopedPrisma } from "@/lib/prisma"
 import { AgentHome } from "@/components/home/agent-home"
+import { messagesFor, recentConversations } from "@/lib/agent/conversations"
 import { getOrgSettings } from "@/lib/settings"
 import { orgHour, orgToday, formatDay, DAY_MS } from "@/lib/dates"
 
@@ -68,10 +69,13 @@ async function loadOverview(orgId: string, today: Date) {
 
 export default async function OrgHomePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ orgSlug: string }>
+  searchParams: Promise<{ chat?: string }>
 }) {
   const { orgSlug } = await params
+  const sp = await searchParams
   const session = await auth()
   if (!session?.user) redirect("/login")
 
@@ -80,8 +84,18 @@ export default async function OrgHomePage({
 
   const actor = await requireActor(orgSlug)
   const isHR = HR_ROLES.includes(actor.role)
-  const { timezone } = await getOrgSettings(org.id)
+  const { timezone, ai } = await getOrgSettings(org.id)
   const overview = isHR ? await loadOverview(org.id, orgToday(timezone)) : null
+
+  // The assistant: on or off for this person, their quick prompts, and their saved chats.
+  // ?chat=<id> reopens a conversation after a reload; someone else's id shows a new chat.
+  const aiOn = ai.enabled && ai.roles.includes(actor.role)
+  const [recentChats, openChat] = aiOn
+    ? await Promise.all([
+        recentConversations(actor.userId, actor.orgId),
+        sp.chat ? messagesFor(sp.chat, actor.userId, actor.orgId) : Promise.resolve(null),
+      ])
+    : [[], null]
 
   const hour = orgHour(timezone)
   const greeting =
@@ -162,6 +176,11 @@ export default async function OrgHomePage({
             orgSlug={orgSlug}
             orgId={org.id}
             userName={session.user.name ?? session.user.email ?? "there"}
+            enabled={aiOn}
+            prompts={ai.prompts[actor.role as keyof typeof ai.prompts] ?? []}
+            recent={recentChats}
+            initialConversationId={openChat ? sp.chat! : null}
+            initialMessages={openChat ?? []}
           />
         </div>
 
