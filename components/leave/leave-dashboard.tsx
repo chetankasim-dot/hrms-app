@@ -1,8 +1,10 @@
 "use client"
 
-import { useState, useTransition } from "react"
-import { Calendar, CheckCircle, XCircle, Clock, Plus, ChevronRight, AlertTriangle } from "lucide-react"
+import { useMemo, useState, useTransition } from "react"
+import { Calendar, CheckCircle, XCircle, Clock, Plus, AlertTriangle } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { available as daysLeft, entitled } from "@/lib/leave-math"
+import { contextFor, dayOff, workingDays, type CalendarData } from "@/lib/calendar"
 import { format } from "date-fns"
 import { applyLeave, approveLeave, rejectLeave, cancelLeave } from "@/server/actions/leave"
 
@@ -12,11 +14,13 @@ type LeaveType = {
   code: string
   daysAllowed: number
   isPaid: boolean
+  isActive?: boolean
 }
 
 type LeaveBalance = {
   id: string
   allocated: number
+  adjusted?: number
   used: number
   pending: number
   carried: number
@@ -59,6 +63,9 @@ type Props = {
   leaveBalances: LeaveBalance[]
   myRequests: LeaveRequest[]
   pendingRequests: PendingRequest[]
+  year: number // the current year in the workspace's time zone
+  calendar: CalendarData // weekend days and holidays, so the count matches what the server deducts
+  locationId: string | null
 }
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
@@ -85,13 +92,13 @@ const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.
 }
 
 const LEAVE_COLORS: Record<string, string> = {
-  CL: "bg-indigo-50 border-indigo-100",
+  CL: "bg-brand-tint border-brand/20",
   SL: "bg-amber-50 border-amber-100",
   EL: "bg-emerald-50 border-emerald-100",
 }
 
 const LEAVE_BAR_COLORS: Record<string, string> = {
-  CL: "bg-indigo-500",
+  CL: "bg-brand",
   SL: "bg-amber-500",
   EL: "bg-emerald-500",
 }
@@ -100,7 +107,7 @@ type Tab = "balances" | "apply" | "history" | "approvals"
 
 export function LeaveDashboard({
   orgId, orgSlug, employeeId, employeeName,
-  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests,
+  isManager, leaveTypes, leaveBalances, myRequests, pendingRequests, year, calendar, locationId,
 }: Props) {
   const [tab, setTab] = useState<Tab>("balances")
   const [isPending, startTransition] = useTransition()
@@ -118,80 +125,83 @@ export function LeaveDashboard({
 
   const selectedBalance = leaveBalances.find((b) => b.leaveType.id === form.leaveTypeId)
   const available = selectedBalance
-    ? selectedBalance.allocated + selectedBalance.carried - selectedBalance.used - selectedBalance.pending
+    ? daysLeft(selectedBalance)
     : 0
 
-    const requestedDays = (() => {
-    if (!form.fromDate || !form.toDate) return 0
-    const start = new Date(form.fromDate + "T00:00:00Z").getTime()
-    const end = new Date(form.toDate + "T00:00:00Z").getTime()
-    if (isNaN(start) || isNaN(end) || end < start) return 0
-    let n = 0
-    for (let t = start; t <= end; t += 86400000) {
-      const day = new Date(t).getUTCDay()
-      if (day !== 0 && day !== 6) n++
+  const dayCtx = useMemo(() => contextFor(calendar, locationId), [calendar, locationId])
+  const { requestedDays, holidaysInRange } = (() => {
+    const none = { requestedDays: 0, holidaysInRange: [] as string[] }
+    if (!form.fromDate || !form.toDate) return none
+    const start = new Date(form.fromDate + "T00:00:00Z")
+    const end = new Date(form.toDate + "T00:00:00Z")
+    if (isNaN(start.getTime()) || isNaN(end.getTime()) || end < start) return none
+    if (end.getTime() - start.getTime() > 366 * 86400000) return none
+    const names: string[] = []
+    for (let t = start.getTime(); t <= end.getTime(); t += 86400000) {
+      const off = dayOff(dayCtx, new Date(t))
+      if (off?.kind === "holiday") names.push(off.name)
     }
-    return n
+    return { requestedDays: workingDays(dayCtx, start, end), holidaysInRange: names }
   })()
 
   function showMessage(type: "success" | "error", msg: string) {
     if (type === "success") { setSuccess(msg); setError(null) }
     else { setError(msg); setSuccess(null) }
-    setTimeout(() => { setSuccess(null); setError(null) }, 4000)
+    setTimeout(() => { setSuccess(null); setError(null) }, 6000)
   }
 
   function handleApply(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     startTransition(async () => {
-      try {
-        const result = await applyLeave({
-          employeeId, leaveTypeId: form.leaveTypeId,
-          fromDate: form.fromDate, toDate: form.toDate,
-          reason: form.reason, orgId, orgSlug,
-        })
-        showMessage("success", "Leave applied for " + result.days + " days. Pending approval.")
-        setForm((p) => ({ ...p, fromDate: "", toDate: "", reason: "" }))
-        setTab("history")
-      } catch (err) {
-        showMessage("error", err instanceof Error ? err.message : "Failed to apply")
+      const result = await applyLeave({
+        employeeId, leaveTypeId: form.leaveTypeId,
+        fromDate: form.fromDate, toDate: form.toDate,
+        reason: form.reason, orgId, orgSlug,
+      })
+      if (!result.ok) {
+        showMessage("error", result.message ?? "Failed to apply")
+        return
       }
+      showMessage("success", "Leave applied for " + (result.days ?? 0) + " days. Pending approval.")
+      setForm((p) => ({ ...p, fromDate: "", toDate: "", reason: "" }))
+      setTab("history")
     })
   }
 
   function handleApprove(requestId: string) {
     startTransition(async () => {
-      try {
-        await approveLeave({ requestId, orgId, orgSlug })
-        showMessage("success", "Leave approved")
-      } catch (err) {
-        showMessage("error", err instanceof Error ? err.message : "Failed to approve")
+      const result = await approveLeave({ requestId, orgId, orgSlug })
+      if (!result.ok) {
+        showMessage("error", result.message ?? "Failed to approve")
+        return
       }
+      showMessage("success", "Leave approved")
     })
   }
 
   function handleReject(requestId: string) {
     if (!rejectReason.trim()) { setError("Please enter a reason"); return }
     startTransition(async () => {
-      try {
-        await rejectLeave({ requestId, reason: rejectReason, orgId, orgSlug })
-        showMessage("success", "Leave rejected")
-        setRejectingId(null)
-        setRejectReason("")
-      } catch (err) {
-        showMessage("error", err instanceof Error ? err.message : "Failed to reject")
+      const result = await rejectLeave({ requestId, reason: rejectReason, orgId, orgSlug })
+      if (!result.ok) {
+        showMessage("error", result.message ?? "Failed to reject")
+        return
       }
+      showMessage("success", "Leave rejected")
+      setRejectingId(null)
+      setRejectReason("")
     })
   }
 
   function handleCancel(requestId: string) {
     startTransition(async () => {
-      try {
-        await cancelLeave({ requestId, orgId, orgSlug })
-        showMessage("success", "Leave request cancelled")
-      } catch (err) {
-        showMessage("error", err instanceof Error ? err.message : "Failed to cancel")
+      const result = await cancelLeave({ requestId, orgId, orgSlug })
+      if (!result.ok) {
+        showMessage("error", result.message ?? "Failed to cancel")
+        return
       }
+      showMessage("success", "Leave request cancelled")
     })
   }
 
@@ -206,7 +216,7 @@ export function LeaveDashboard({
     <div className="space-y-5 max-w-4xl">
       <div>
         <h1 className="text-2xl font-bold">Leave</h1>
-        <p className="text-gray-500 text-sm mt-0.5">{employeeName} · {new Date().getFullYear()}</p>
+        <p className="text-gray-500 text-sm mt-0.5">{employeeName} · {year}</p>
       </div>
 
       {(error || success) && (
@@ -227,13 +237,13 @@ export function LeaveDashboard({
             className={cn(
               "flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors",
               tab === t.id
-                ? "border-black text-black"
+                ? "border-brand text-ink"
                 : "border-transparent text-gray-500 hover:text-gray-800"
             )}
           >
             {t.label}
             {t.count ? (
-              <span className="h-5 min-w-5 px-1 rounded-full bg-black text-white text-[10px] flex items-center justify-center">
+              <span className="h-5 min-w-5 px-1 rounded-full bg-brand text-white text-[10px] flex items-center justify-center">
                 {t.count}
               </span>
             ) : null}
@@ -245,8 +255,9 @@ export function LeaveDashboard({
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {leaveBalances.map((b) => {
-              const remaining = b.allocated + b.carried - b.used
-              const pct = b.allocated > 0 ? Math.round((b.used / b.allocated) * 100) : 0
+              const total = entitled(b)
+              const remaining = total - b.used
+              const pct = total > 0 ? Math.round((b.used / total) * 100) : 0
               const barColor = LEAVE_BAR_COLORS[b.leaveType.code] ?? "bg-gray-400"
               const cardColor = LEAVE_COLORS[b.leaveType.code] ?? "bg-gray-50 border-gray-100"
               return (
@@ -254,18 +265,18 @@ export function LeaveDashboard({
                   <div className="flex items-start justify-between">
                     <div>
                       <p className="font-semibold text-sm">{b.leaveType.name}</p>
-                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}</p>
+                      <p className="text-[10px] text-gray-500 mt-0.5">{b.leaveType.isPaid ? "Paid" : "Unpaid"}{b.leaveType.isActive === false ? " · Archived" : ""}</p>
                     </div>
                     <span className="text-2xl font-bold">{remaining}</span>
                   </div>
                   <div>
-                    <div className="h-2 rounded-full bg-black/10 overflow-hidden">
+                    <div className="h-2 rounded-full bg-ink/10 overflow-hidden">
                       <div className={cn("h-full rounded-full transition-all", barColor)}
                         style={{ width: Math.min(pct, 100) + "%" }} />
                     </div>
                     <div className="flex justify-between mt-1.5 text-[10px] text-gray-500">
                       <span>Used: {b.used} days</span>
-                      <span>Total: {b.allocated} days</span>
+                      <span>Total: {total} days</span>
                     </div>
                   </div>
                   {b.pending > 0 && (
@@ -281,7 +292,7 @@ export function LeaveDashboard({
 
           <button
             onClick={() => setTab("apply")}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800 transition-colors"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-dark transition-colors"
           >
             <Plus className="h-4 w-4" />
             Apply for leave
@@ -291,13 +302,13 @@ export function LeaveDashboard({
 
       {tab === "apply" && (
         <form onSubmit={handleApply} className="space-y-5 max-w-lg">
-          <div className="space-y-4 bg-white border border-gray-200 rounded-xl p-5">
+          <div className="space-y-4 bg-white border border-line rounded-2xl p-5">
             <div>
               <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">Leave type</label>
               <div className="grid grid-cols-3 gap-2 mt-2">
                 {leaveTypes.map((lt) => {
                   const bal = leaveBalances.find((b) => b.leaveType.id === lt.id)
-                  const avail = bal ? bal.allocated + bal.carried - bal.used - bal.pending : 0
+                  const avail = bal ? daysLeft(bal) : 0
                   return (
                     <button
                       key={lt.id}
@@ -306,7 +317,7 @@ export function LeaveDashboard({
                       className={cn(
                         "p-3 rounded-xl border text-left transition-all",
                         form.leaveTypeId === lt.id
-                          ? "border-black bg-black text-white"
+                          ? "border-brand bg-brand text-white"
                           : "border-gray-200 bg-white hover:border-gray-400"
                       )}
                     >
@@ -326,7 +337,7 @@ export function LeaveDashboard({
                   value={form.fromDate}
                   onChange={(e) => setForm((p) => ({ ...p, fromDate: e.target.value }))}
                   required
-                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black"
+                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
                 />
               </div>
               <div>
@@ -337,7 +348,7 @@ export function LeaveDashboard({
                   min={form.fromDate}
                   onChange={(e) => setForm((p) => ({ ...p, toDate: e.target.value }))}
                   required
-                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black"
+                  className="mt-1.5 h-10 w-full px-3 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
                 />
               </div>
             </div>
@@ -353,6 +364,11 @@ export function LeaveDashboard({
                 <span>{available} available</span>
               </div>
             )}
+            {holidaysInRange.length > 0 && (
+              <p className="text-xs text-gray-500">
+                Not counted: {holidaysInRange.join(", ")} (holiday{holidaysInRange.length > 1 ? "s" : ""}).
+              </p>
+            )}
 
             <div>
               <label className="text-xs font-semibold text-gray-600 uppercase tracking-wider">
@@ -363,7 +379,7 @@ export function LeaveDashboard({
                 onChange={(e) => setForm((p) => ({ ...p, reason: e.target.value }))}
                 rows={3}
                 placeholder="Brief reason for leave..."
-                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:border-black resize-none"
+                className="mt-1.5 w-full px-3 py-2 rounded-lg border border-gray-300 text-sm focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand/20 resize-none"
               />
             </div>
           </div>
@@ -372,7 +388,7 @@ export function LeaveDashboard({
             <button
               type="submit"
               disabled={isPending || requestedDays === 0 || requestedDays > available}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-black text-white text-sm font-medium hover:bg-gray-800 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand text-white text-sm font-medium hover:bg-brand-dark disabled:opacity-50 transition-colors"
             >
               {isPending ? "Submitting…" : "Submit leave request"}
             </button>
@@ -395,13 +411,13 @@ export function LeaveDashboard({
               <p className="font-medium text-gray-500">No leave requests yet</p>
               <button
                 onClick={() => setTab("apply")}
-                className="mt-3 text-sm text-black underline"
+                className="mt-3 text-sm text-ink underline"
               >
                 Apply for leave
               </button>
             </div>
           ) : (
-            <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+            <div className="bg-white border border-line rounded-2xl overflow-hidden">
               <div className="grid grid-cols-[1fr_1fr_80px_100px_80px] gap-4 px-4 py-2.5 bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 <span>Type</span>
                 <span>Dates</span>
@@ -461,7 +477,7 @@ export function LeaveDashboard({
           ) : (
             <div className="space-y-3">
               {pendingRequests.map((req) => (
-                <div key={req.id} className="bg-white border border-gray-200 rounded-xl p-4 space-y-3">
+                <div key={req.id} className="bg-white border border-line rounded-2xl p-4 space-y-3">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-center gap-3">
                       <div className="h-9 w-9 rounded-lg bg-gray-100 flex items-center justify-center text-xs font-bold text-gray-600 flex-shrink-0">
@@ -471,7 +487,7 @@ export function LeaveDashboard({
                         <p className="text-sm font-semibold">
                           {req.employee.firstName} {req.employee.lastName}
                         </p>
-                                                <p className="text-[10px] text-gray-400">
+                        <p className="text-[10px] text-gray-400">
                           {req.employee.department?.name ?? "No department"}
                         </p>
                       </div>

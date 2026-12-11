@@ -1,0 +1,66 @@
+import Link from "next/link"
+import { requirePageRole } from "@/lib/access"
+import { unscopedPrisma } from "@/lib/prisma"
+import { getOrgSettings } from "@/lib/settings"
+import { orgYear } from "@/lib/dates"
+import { LeavePolicy, type LeaveTypeRow } from "@/components/settings/leave-policy"
+
+export const metadata = { title: "Leave policy" }
+
+export default async function LeavePolicyPage({ params }: { params: Promise<{ orgSlug: string }> }) {
+  const { orgSlug } = await params
+  const actor = await requirePageRole(orgSlug, ["SUPER_ADMIN", "HR_ADMIN"])
+  const { timezone } = await getOrgSettings(actor.orgId)
+  const year = orgYear(timezone)
+
+  const [types, pending, balances] = await Promise.all([
+    unscopedPrisma.leaveType.findMany({ where: { orgId: actor.orgId }, orderBy: { name: "asc" } }),
+    unscopedPrisma.leaveRequest.groupBy({
+      by: ["leaveTypeId"],
+      where: { orgId: actor.orgId, status: "PENDING" },
+      _count: { _all: true },
+    }),
+    unscopedPrisma.leaveBalance.groupBy({
+      by: ["leaveTypeId"],
+      where: { orgId: actor.orgId, year },
+      _count: { _all: true },
+    }),
+  ])
+  const pendingBy = new Map(pending.map((p) => [p.leaveTypeId, p._count._all]))
+  const balancesBy = new Map(balances.map((b) => [b.leaveTypeId, b._count._all]))
+
+  const rows: LeaveTypeRow[] = types
+    .map((t) => ({
+      id: t.id,
+      name: t.name,
+      code: t.code,
+      description: t.description,
+      daysAllowed: t.daysAllowed,
+      isPaid: t.isPaid,
+      carryForward: t.carryForward,
+      maxCarry: t.maxCarry,
+      color: t.color,
+      isActive: t.isActive,
+      pendingRequests: pendingBy.get(t.id) ?? 0,
+      balancesThisYear: balancesBy.get(t.id) ?? 0,
+    }))
+    .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name))
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Link href={`/${orgSlug}/settings`} className="text-sm text-gray-500 hover:text-ink">← Settings</Link>
+        <span className="text-gray-300">/</span>
+        <span className="text-sm font-medium">Leave policy</span>
+      </div>
+      <div>
+        <h1 className="text-2xl font-bold">Leave policy</h1>
+        <p className="text-sm text-gray-500 mt-1">
+          The leave types people can request, how many days each gives per calendar year, and what carries into
+          the next year. Balances are counted per calendar year ({year} now).
+        </p>
+      </div>
+      <LeavePolicy orgSlug={orgSlug} year={year} types={rows} />
+    </div>
+  )
+}

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { checkIn, checkOut } from "@/server/actions/attendance"
 
-type Day = { date: string; num: number; kind: string }
+type Day = { date: string; num: number; kind: string; label?: string }
 
 type Props = {
   orgSlug: string
@@ -20,20 +20,22 @@ type Props = {
 }
 
 const DOT: Record<string, string> = {
-  present: "bg-teal-600 text-white",
+  present: "bg-brand text-white",
   wfh: "bg-slate-500 text-white",
   leave: "bg-amber-400 text-gray-900",
   missed: "bg-red-500 text-white",
   weekend: "bg-gray-200 text-gray-500",
+  holiday: "bg-sky-200 text-sky-900",
   future: "border border-gray-200 bg-white text-gray-300",
-  today: "ring-2 ring-teal-600 bg-white text-teal-700",
+  today: "ring-2 ring-brand bg-white text-brand",
 }
 
 const LEGEND = [
-  ["Present", "bg-teal-600"],
+  ["Present", "bg-brand"],
   ["Work from home", "bg-slate-500"],
   ["Leave", "bg-amber-400"],
   ["Missed", "bg-red-500"],
+  ["Holiday", "bg-sky-200"],
 ]
 
 function timeOf(iso: string | null) {
@@ -56,29 +58,24 @@ export function AttendancePanel(p: Props) {
   }
 
   const btn = "rounded-lg border px-4 py-2 text-sm font-medium disabled:opacity-50"
-  const primary = `${btn} border-teal-600 bg-teal-50 text-teal-800`
+  const primary = `${btn} border-brand bg-brand-tint text-brand-dark`
   const secondary = `${btn} bg-white text-gray-700`
 
   return (
     <div className="max-w-3xl space-y-5">
       <h1 className="text-2xl font-bold">Attendance</h1>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-white p-5">
         <div>
           <div className="text-xs text-gray-500">{p.todayLabel}</div>
           <div className="mt-1 text-lg font-semibold">
-            {!p.checkInAt && "Not checked in yet"}
+            {!p.checkInAt && "Yet to check in"}
             {p.checkInAt && !p.checkOutAt && (
               <span suppressHydrationWarning>
                 Checked in at {timeOf(p.checkInAt)} · {p.mode === "wfh" ? "Home" : "Office"}
               </span>
             )}
-            {p.checkInAt && p.checkOutAt && (
-              <span suppressHydrationWarning>
-                Done for today · {timeOf(p.checkInAt)} to {timeOf(p.checkOutAt)}
-                {p.hours !== null ? ` · ${p.hours} hrs` : ""}
-              </span>
-            )}
+            {p.checkInAt && p.checkOutAt && "Checked out"}
           </div>
           {message && <div className="mt-1 text-sm text-red-600">{message}</div>}
         </div>
@@ -103,11 +100,11 @@ export function AttendancePanel(p: Props) {
 
       <div className="grid grid-cols-3 gap-4">
         {[
-          ["Present", p.present, "bg-teal-600"],
+          ["Present", p.present, "bg-brand"],
           ["Work from home", p.wfh, "bg-slate-500"],
           ["Missed days", p.missed, "bg-red-500"],
         ].map(([label, value, dot]) => (
-          <div key={label as string} className="rounded-xl border bg-white p-4">
+          <div key={label as string} className="rounded-2xl border border-line bg-white p-4">
             <div className="flex items-center justify-between text-sm text-gray-500">
               {label}
               <span className={`h-2.5 w-2.5 rounded-full ${dot}`} />
@@ -118,7 +115,7 @@ export function AttendancePanel(p: Props) {
         ))}
       </div>
 
-      <div className="rounded-xl border bg-white p-5">
+      <div className="rounded-2xl border border-line bg-white p-5">
         <div className="mb-3 text-sm font-semibold">Last 4 weeks</div>
         <div className="grid max-w-sm grid-cols-7 gap-2 text-center text-xs text-gray-500">
           {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
@@ -127,7 +124,7 @@ export function AttendancePanel(p: Props) {
           {p.days.map((d) => (
             <div
               key={d.date}
-              title={d.date}
+              title={d.label ? `${d.date}: ${d.label}` : d.date}
               className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[11px] ${DOT[d.kind]}`}
             >
               {d.num}

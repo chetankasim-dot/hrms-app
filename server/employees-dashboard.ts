@@ -1,10 +1,13 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
+import { daysOffToday, approvalScope, canApprove as canApproveRole } from "@/server/employees-people"
+import { recentJoiners, upcomingBirthdays } from "@/lib/celebrations"
 import { requireActor } from "@/lib/access"
 import type { Prisma } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { formatDay, formatTime, orgMonthStart, orgToday } from "@/lib/dates"
 
 const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
-const APPROVER_ROLES = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"]
 
 export type DashboardData = {
   headcount: number
@@ -34,16 +37,14 @@ export async function getEmployeesDashboard(
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
   if (!org) throw new Error("Not found")
 
-  const canApprove = APPROVER_ROLES.includes(actor.role)
-  // A plain manager only sees requests from their direct reports
-  const reportScope: Prisma.EmployeeWhereInput =
-    actor.role === "MANAGER" ? { managerId: actor.employeeId ?? "none" } : {}
+  const canApprove = canApproveRole(actor.role)
+  // The same scope as the Approvals page: a plain manager only sees their direct reports
+  const scope = approvalScope(actor)
 
+  const { timezone } = await getOrgSettings(org.id)
   const now = new Date()
-  const today = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
-  const monthStart = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
-  const weekAhead = new Date(today.getTime() + 7 * 86400000)
-  const monthAgo = new Date(today.getTime() - 30 * 86400000)
+  const today = orgToday(timezone, now)
+  const monthStart = orgMonthStart(timezone, now)
 
   const empWhere: Prisma.EmployeeWhereInput = {
     orgId: org.id,
@@ -62,10 +63,33 @@ export async function getEmployeesDashboard(
     employee: empWhere,
   }
 
+  // Nobody is "yet to check in" on their weekend or a holiday (theirs or the whole workspace's)
+  const off = await daysOffToday(org.id, today)
+  const yetToCheckInP = off.everyone
+    ? Promise.resolve(0)
+    : prisma.employee.count({
+        where: {
+          AND: [
+            empWhere,
+            off.locationIds.length > 0
+              ? { OR: [{ locationId: null }, { locationId: { notIn: off.locationIds } }] }
+              : {},
+            { attendance: { none: { date: today, checkIn: { not: null } } } },
+            {
+              leaveRequests: {
+                none: { status: { in: ["APPROVED", "AUTO_APPROVED"] }, fromDate: { lte: today }, toDate: { gte: today } },
+              },
+            },
+          ],
+        },
+      })
+
   const [
+    yetToCheckIn,
     headcount, newThisMonth, checkedIn, wfh, onLeave, onLeaveTeam,
     pendingLeaves, pendingSheets, byDept, people, depts, locs,
   ] = await Promise.all([
+    yetToCheckInP,
     prisma.employee.count({ where: empWhere }),
     prisma.employee.count({ where: { ...empWhere, joinDate: { gte: monthStart } } }),
     prisma.attendanceRecord.count({
@@ -82,7 +106,7 @@ export async function getEmployeesDashboard(
       : Promise.resolve(0),
     canApprove
       ? prisma.leaveRequest.findMany({
-          where: { orgId: org.id, status: "PENDING", employee: reportScope },
+          where: { orgId: org.id, status: "PENDING", ...scope },
           include: { employee: true },
           orderBy: { createdAt: "asc" },
           take: 10,
@@ -90,7 +114,7 @@ export async function getEmployeesDashboard(
       : Promise.resolve([]),
     canApprove
       ? prisma.timesheet.findMany({
-          where: { orgId: org.id, status: SUBMITTED, employee: reportScope },
+          where: { orgId: org.id, status: SUBMITTED, ...scope },
           include: { employee: true },
           orderBy: { createdAt: "asc" },
           take: 10,
@@ -105,7 +129,7 @@ export async function getEmployeesDashboard(
     prisma.location.findMany({ where: { orgId: org.id }, select: { name: true } }),
   ])
 
-  const fmt = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })
+  const fmt = formatDay
 
   return {
     headcount,
@@ -114,8 +138,8 @@ export async function getEmployeesDashboard(
     workingFromHome: wfh,
     onLeave,
     onLeaveInMyTeam: onLeaveTeam,
-    yetToCheckIn: Math.max(headcount - checkedIn - onLeave, 0),
-    asOf: now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+    yetToCheckIn,
+    asOf: formatTime(now, timezone),
     approvals: [
       ...pendingSheets.map((t) => ({
         id: t.id, employeeName: nameOf(t.employee), kind: "Timesheet" as const, detail: fmt(t.weekStart),
@@ -132,14 +156,8 @@ export async function getEmployeesDashboard(
       }))
       .sort((a, b) => b.count - a.count),
     celebrations: {
-      birthdays: people
-        .filter((p) => {
-          if (!p.dateOfBirth) return false
-          const next = new Date(Date.UTC(now.getFullYear(), p.dateOfBirth.getUTCMonth(), p.dateOfBirth.getUTCDate()))
-          return next >= today && next <= weekAhead
-        })
-        .map(nameOf),
-      newHires: people.filter((p) => p.joinDate && p.joinDate >= monthAgo).map(nameOf),
+      birthdays: upcomingBirthdays(people, today).map((b) => nameOf(b.person)),
+      newHires: recentJoiners(people, today).map(nameOf),
     },
     departments: depts.map((d) => d.name).sort(),
     locations: locs.map((l) => l.name).sort(),

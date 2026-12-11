@@ -2,6 +2,10 @@ import { redirect } from "next/navigation"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor, type Actor } from "@/lib/access"
 import { LeaveDashboard } from "@/components/leave/leave-dashboard"
+import { getOrgSettings } from "@/lib/settings"
+import { orgYear } from "@/lib/dates"
+import { ensureBalances } from "@/lib/leave-balances"
+import { loadCalendar } from "@/lib/holidays"
 
 export const metadata = { title: "Leave" }
 
@@ -25,7 +29,7 @@ export default async function LeavePage({
   const employee = actor.employeeId
     ? await unscopedPrisma.employee.findFirst({
         where: { id: actor.employeeId, orgId: actor.orgId },
-        select: { id: true, firstName: true, lastName: true },
+        select: { id: true, firstName: true, lastName: true, locationId: true },
       })
     : null
 
@@ -39,43 +43,29 @@ export default async function LeavePage({
 
   const orgId = actor.orgId
   const isManager = APPROVER_ROLES.includes(actor.role)
-  const currentYear = new Date().getFullYear()
-
-  // Create this year's balances the first time the page is opened.
-  // (Still a write during a page view: it moves to a scheduled job later.)
-  const existingBalances = await unscopedPrisma.leaveBalance.count({
-    where: { orgId, employeeId: employee.id, year: currentYear },
-  })
-
-  if (existingBalances === 0) {
-    const types = await unscopedPrisma.leaveType.findMany({ where: { orgId } })
-    if (types.length > 0) {
-      await unscopedPrisma.leaveBalance.createMany({
-        data: types.map((lt) => ({
-          orgId,
-          employeeId: employee.id,
-          leaveTypeId: lt.id,
-          year: currentYear,
-          allocated: lt.daysAllowed,
-          used: 0,
-          pending: 0,
-          carried: 0,
-        })),
-        skipDuplicates: true,
-      })
-    }
-  }
+  const { timezone } = await getOrgSettings(orgId)
+  const currentYear = orgYear(timezone)
 
   // A plain manager only sees requests from their direct reports
   const pendingScope =
     actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId } } : {}
 
-  const [leaveTypes, leaveBalances, myRequests, pendingRequests] = await Promise.all([
+  // Creates this year's balance rows (with any carry forward) if they do not exist yet.
+  // The same function runs when applying, on the profile page and in the chat.
+  await ensureBalances(unscopedPrisma, orgId, [employee.id], currentYear)
+
+  // The form counts days the same way the server will: weekend days from settings and this
+  // person's holidays. Requests can be for this year or next.
+  const calendarRange = loadCalendar(orgId, new Date(Date.UTC(currentYear, 0, 1)), new Date(Date.UTC(currentYear + 1, 11, 31)))
+
+  const [leaveTypes, balances, myRequests, pendingRequests, calendar] = await Promise.all([
+    // Only active types can be chosen for a new request
     unscopedPrisma.leaveType.findMany({
-      where: { orgId },
+      where: { orgId, isActive: true },
       orderBy: { name: "asc" },
     }),
 
+    // Archived types still show here while the person has a balance for them
     unscopedPrisma.leaveBalance.findMany({
       where: { orgId, employeeId: employee.id, year: currentYear },
       include: { leaveType: true },
@@ -107,7 +97,12 @@ export default async function LeavePage({
           take: 100,
         })
       : Promise.resolve([]),
+    calendarRange,
   ])
+
+  const leaveBalances = balances.sort(
+    (a, b) => Number(b.leaveType.isActive) - Number(a.leaveType.isActive) || a.leaveType.name.localeCompare(b.leaveType.name)
+  )
 
   return (
     <LeaveDashboard
@@ -120,6 +115,9 @@ export default async function LeavePage({
       leaveBalances={leaveBalances}
       myRequests={myRequests}
       pendingRequests={pendingRequests}
+      year={currentYear}
+      calendar={calendar}
+      locationId={employee.locationId}
     />
   )
 }

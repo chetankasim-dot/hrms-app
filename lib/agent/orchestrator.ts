@@ -1,7 +1,14 @@
 import Anthropic from "@anthropic-ai/sdk"
 import { AGENT_TOOLS, executeTool } from "./tools"
+import { getOrgSettings } from "@/lib/settings"
+import { isoDay, orgToday } from "@/lib/dates"
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+// Set AGENT_MODEL to change the model without a code change. The default is the model this
+// assistant was built and tested with; moving to a newer one needs its own check of the
+// request settings (see the Claude model migration notes) before it becomes the default.
+const MODEL = process.env.AGENT_MODEL?.trim() || "claude-opus-4-5"
 
 const SYSTEM_PROMPT = `You are an intelligent HR assistant for {ORG_NAME}. You help HR teams and employees get instant answers about their workforce using natural language.
 
@@ -23,12 +30,13 @@ Today's date is {TODAY} (YYYY-MM-DD). Use it to work out "today", "this week" an
 - "Who joined recently?" → use get_recent_joiners
 - "What's Chetan's leave balance?" → use get_leave_balances
 - "Tell me about Pratheek" → use get_employee
-- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")`
+- "Who is on leave today / this week?" → use get_leave_schedule (scope my_team if they say "my team")
+- "When is the next holiday?" → use get_holidays`
 
 export type StreamEvent =
   | { type: "text"; text: string }
   | { type: "tool_start"; toolName: string }
-  |{ type: "tool_done"; toolName: string }
+  | { type: "tool_done"; toolName: string }
   | { type: "done" }
   | { type: "error"; message: string }
 
@@ -37,10 +45,12 @@ export async function* runAgent(
   orgId: string,
   orgName: string,
   history: Array<{ role: "user" | "assistant"; content: string }>,
-    userId?: string,
-  userRole?: string
+  userId?: string,
+  userRole?: string,
+  signal?: AbortSignal // aborted when the user presses Stop or leaves the page
 ): AsyncGenerator<StreamEvent> {
-  const today = new Date().toISOString().slice(0, 10)
+  const { timezone } = await getOrgSettings(orgId)
+  const today = isoDay(orgToday(timezone))
   const systemPrompt = SYSTEM_PROMPT
     .replace(/{ORG_NAME}/g, orgName)
     .replace(/{TODAY}/g, today)
@@ -60,27 +70,29 @@ export async function* runAgent(
   const MAX_ITERATIONS = 5
 
   while (iterations < MAX_ITERATIONS) {
+    if (signal?.aborted) return
     iterations++
 
-    const response = await anthropic.messages.create({
-      model: "claude-opus-4-5",
-      max_tokens: 2048,
-      system: systemPrompt,
-      tools,
-      messages,
-    })
+    // Real streaming: each piece of text is passed on as soon as Claude produces it
+    const stream = anthropic.messages.stream(
+      {
+        model: MODEL,
+        max_tokens: 2048,
+        system: systemPrompt,
+        tools,
+        messages,
+      },
+      { signal }
+    )
 
-    // Stream text blocks
-    for (const block of response.content) {
-      if (block.type === "text" && block.text) {
-        // Stream word by word for effect
-        const words = block.text.split(" ")
-        for (const word of words) {
-          yield { type: "text", text: word + " " }
-          await new Promise((r) => setTimeout(r, 10))
-        }
+    for await (const event of stream) {
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        if (event.delta.text) yield { type: "text", text: event.delta.text }
       }
     }
+
+    // The complete answer, once the stream has finished
+    const response = await stream.finalMessage()
 
     // Handle tool use
     const toolUseBlocks = response.content.filter(
@@ -94,6 +106,7 @@ export async function* runAgent(
     const toolResults: Anthropic.ToolResultBlockParam[] = []
 
     for (const toolUse of toolUseBlocks) {
+      if (signal?.aborted) return
       yield { type: "tool_start", toolName: toolUse.name }
 
       try {
@@ -104,18 +117,20 @@ export async function* runAgent(
           userId,
           userRole
         )
-                yield { type: "tool_done", toolName: toolUse.name }
+        yield { type: "tool_done", toolName: toolUse.name }
         toolResults.push({
           type: "tool_result",
           tool_use_id: toolUse.id,
           content: JSON.stringify(result),
         })
       } catch (err) {
-        const errMsg = err instanceof Error ? err.message : "Tool failed"
+        // The real error stays in the server log. The model gets a generic message.
+        console.error("[agent] tool failed:", toolUse.name, err)
+        yield { type: "tool_done", toolName: toolUse.name }
         toolResults.push({
           type: "tool_result",
           tool_use_id: toolUse.id,
-          content: `Error: ${errMsg}`,
+          content: "The tool failed. Tell the user the data could not be loaded right now.",
           is_error: true,
         })
       }

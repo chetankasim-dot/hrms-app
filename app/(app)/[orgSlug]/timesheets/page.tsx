@@ -2,10 +2,15 @@ import { notFound } from "next/navigation"
 import { unscopedPrisma } from "@/lib/prisma"
 import { requireActor } from "@/lib/access"
 import { TimesheetsPanel } from "@/components/timesheets/timesheets-panel"
+import { getOrgSettings } from "@/lib/settings"
+import { employeeContext, dayOff, isWorkingDay } from "@/lib/holidays"
+import { orgWeekStart } from "@/lib/dates"
 
 export const metadata = { title: "Timesheets" }
 
 const DAY = 86400000
+const DAYS = 7
+const NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 const fmtDay = (d: Date) => d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", timeZone: "UTC" })
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
@@ -31,9 +36,8 @@ export default async function TimesheetsPage({
     return <p className="py-20 text-center text-gray-500">No employee record found for your account.</p>
   }
 
-  const now = new Date()
-  const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
-  const thisMonday = todayUTC - ((new Date(todayUTC).getUTCDay() + 6) % 7) * DAY
+  const { timezone, weeklyHours } = await getOrgSettings(actor.orgId)
+  const thisMonday = orgWeekStart(timezone).getTime()
   const minWeek = thisMonday - 12 * 7 * DAY
   const maxWeek = thisMonday + 7 * DAY
 
@@ -50,13 +54,13 @@ export default async function TimesheetsPage({
     include: { entries: { orderBy: { date: "asc" } } },
   })
 
-  // Group entries by project into Monday to Friday columns
+  // Group entries by project into Monday to Sunday columns
   const byProject = new Map<string, number[]>()
   for (const e of sheet?.entries ?? []) {
     const idx = Math.round((e.date.getTime() - week) / DAY)
-    if (idx < 0 || idx > 4) continue
+    if (idx < 0 || idx >= DAYS) continue
     const key = e.project ?? "Other"
-    if (!byProject.has(key)) byProject.set(key, [0, 0, 0, 0, 0])
+    if (!byProject.has(key)) byProject.set(key, new Array<number>(DAYS).fill(0))
     byProject.get(key)![idx] += e.hours
   }
   const initialRows = Array.from(byProject.entries()).map(([project, hours]) => ({ project, hours }))
@@ -67,9 +71,18 @@ export default async function TimesheetsPage({
       ? sheet.status
       : "draft"
 
-  const dayLabels = [0, 1, 2, 3, 4].map((i) => {
+  // Weekend columns follow the workspace settings; holidays are labelled and lower the hours
+  // expected this week (weekly hours spread over the workspace's working days)
+  const calendar = await employeeContext(actor.orgId, actor.employeeId, monday, new Date(week + 6 * DAY))
+  const weekendIdx = Array.from({ length: DAYS }, (_, i) => i).filter((i) => calendar.weekend.has(new Date(week + i * DAY).getUTCDay()))
+  const workdaysPerWeek = DAYS - weekendIdx.length
+  const workdaysThisWeek = Array.from({ length: DAYS }, (_, i) => new Date(week + i * DAY)).filter((d) => isWorkingDay(calendar, d)).length
+  const scheduled = workdaysPerWeek > 0 ? Math.round((weeklyHours * workdaysThisWeek) / workdaysPerWeek * 4) / 4 : 0
+
+  const dayLabels = Array.from({ length: DAYS }, (_, i) => {
     const d = new Date(week + i * DAY)
-    return `${["Mon", "Tue", "Wed", "Thu", "Fri"][i]} ${d.getUTCDate()}`
+    const off = dayOff(calendar, d)
+    return `${NAMES[i]} ${d.getUTCDate()}${off?.kind === "holiday" ? ` · ${off.name}` : ""}`
   })
 
   return (
@@ -77,8 +90,10 @@ export default async function TimesheetsPage({
       key={iso(week)}
       orgSlug={orgSlug}
       weekStart={iso(week)}
-      weekLabel={`Week of ${fmtDay(monday)} to ${fmtDay(new Date(week + 4 * DAY))}`}
+      weekLabel={`Week of ${fmtDay(monday)} to ${fmtDay(new Date(week + 6 * DAY))}`}
       dayLabels={dayLabels}
+      weekendIdx={weekendIdx}
+      scheduled={scheduled}
       status={status}
       initialRows={initialRows}
       prevHref={week > minWeek ? `/${orgSlug}/timesheets?week=${iso(week - 7 * DAY)}` : null}

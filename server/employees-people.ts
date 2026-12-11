@@ -1,21 +1,26 @@
 import { unscopedPrisma as prisma } from "@/lib/prisma"
+import { entitled } from "@/lib/leave-math"
+import { loadCalendar, contextFor, dayOff } from "@/lib/holidays"
 import type { Prisma } from "@prisma/client"
-import { requireActor } from "@/lib/access"
+import { requireActor, type Actor } from "@/lib/access"
 import type { Role } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { orgToday } from "@/lib/dates"
 
 export type Viewer = { userId?: string | null; orgId?: string | null }
-export type LiveStatus = "office" | "wfh" | "leave" | "pending" | "exited"
+export type LiveStatus = "office" | "wfh" | "leave" | "pending" | "off" | "exited"
 
 const WFH_STATUS = "wfh"
 const SUBMITTED = "submitted"
 const WEEKLY_HOURS = 40
 const DAY = 86400000
-const ACTIVE_STATUSES = ["ACTIVE", "ON_LEAVE", "NOTICE_PERIOD"] as const
+export const ACTIVE_STATUSES = ["ACTIVE", "ON_LEAVE", "NOTICE_PERIOD"] as const
 const ci = "insensitive" as const
 
-function todayUTC() {
-  const n = new Date()
-  return new Date(Date.UTC(n.getFullYear(), n.getMonth(), n.getDate()))
+// Today in the workspace's time zone, as midnight UTC
+async function todayFor(orgId: string) {
+  const { timezone } = await getOrgSettings(orgId)
+  return orgToday(timezone)
 }
 
 const fmtDay = (d: Date) =>
@@ -23,6 +28,40 @@ const fmtDay = (d: Date) =>
 
 const fullName = (e: { firstName: string; lastName: string; displayName: string | null }) =>
   e.displayName ?? `${e.firstName} ${e.lastName}`.trim()
+
+// Search by words: "Sonu Goyal" finds Sonu (first name) and Goyal (last name).
+// Every word must match something: a name, role, code or department.
+function searchWhere(q: string): Prisma.EmployeeWhereInput {
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 5)
+  return {
+    AND: words.map((w) => ({
+      OR: [
+        { firstName: { contains: w, mode: ci } },
+        { lastName: { contains: w, mode: ci } },
+        { designation: { contains: w, mode: ci } },
+        { employeeCode: { contains: w, mode: ci } },
+        { department: { name: { contains: w, mode: ci } } },
+      ],
+    })),
+  }
+}
+
+// Name suggestions while typing. Only the details every colleague already sees in the Directory.
+export async function suggestPeople(orgId: string, q: string) {
+  const text = q.trim()
+  if (text.length < 2) return []
+  const people = await prisma.employee.findMany({
+    where: { orgId, status: { in: [...ACTIVE_STATUSES] }, ...searchWhere(text) },
+    select: { id: true, firstName: true, lastName: true, displayName: true, designation: true },
+    orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
+    take: 8,
+  })
+  return people.map((p) => ({
+    id: p.id,
+    name: fullName(p),
+    designation: p.designation ?? "No designation",
+  }))
+}
 
 async function requireOrg(orgSlug: string, _viewer?: Viewer, roles?: Role[]) {
   const actor = await requireActor(orgSlug, roles)
@@ -39,22 +78,59 @@ function scopeFilter(f: { department?: string; location?: string }): Prisma.Empl
 }
 
 /* Live status today: on leave > checked in (office / home) > not checked in */
+/**
+ * Who is off today because of the weekend or a holiday. Workspace-wide days off apply to
+ * everyone; a location's holiday only to people at that location. Optional holidays don't count.
+ */
+export async function daysOffToday(orgId: string, today: Date) {
+  const cal = await loadCalendar(orgId, today, today)
+  const wide = contextFor(cal, null)
+  const everyone = dayOff(wide, today)
+  const byLocation = new Map<string, string>()
+  for (const h of cal.holidays) if (h.locationId && !h.isOptional) byLocation.set(h.locationId, h.name)
+  return {
+    everyone,
+    locationIds: [...byLocation.keys()],
+    // Why this person is off today, or null when it is a working day for them
+    reason(locationId: string | null): string | null {
+      if (everyone) return everyone.kind === "weekend" ? "Weekend" : `Holiday: ${everyone.name}`
+      const name = locationId ? byLocation.get(locationId) : undefined
+      return name ? `Holiday: ${name}` : null
+    },
+  }
+}
+
+/** Leave that has someone off today: approved and covering today's date. */
+export function onLeaveTodayWhere(orgId: string, today: Date): Prisma.LeaveRequestWhereInput {
+  return {
+    orgId,
+    status: { in: ["APPROVED", "AUTO_APPROVED"] },
+    fromDate: { lte: today },
+    toDate: { gte: today },
+  }
+}
+
 export async function liveStatus(orgId: string, today: Date) {
-  const [leaves, att] = await Promise.all([
+  const [leaves, att, off] = await Promise.all([
     prisma.leaveRequest.findMany({
-      where: {
-        orgId,
-        status: { in: ["APPROVED", "AUTO_APPROVED"] },
-        fromDate: { lte: today },
-        toDate: { gte: today },
-      },
+      where: onLeaveTodayWhere(orgId, today),
       select: { employeeId: true, toDate: true },
     }),
     prisma.attendanceRecord.findMany({
       where: { orgId, date: today },
       select: { employeeId: true, checkIn: true, status: true },
     }),
+    daysOffToday(orgId, today),
   ])
+  // Locations only matter when some location has a holiday today
+  const atHolidayLocation = new Map<string, string | null>()
+  if (!off.everyone && off.locationIds.length > 0) {
+    const emps = await prisma.employee.findMany({
+      where: { orgId, locationId: { in: off.locationIds } },
+      select: { id: true, locationId: true },
+    })
+    for (const e of emps) atHolidayLocation.set(e.id, e.locationId)
+  }
   const leaveUntil = new Map<string, Date>()
   for (const l of leaves) {
     const cur = leaveUntil.get(l.employeeId)
@@ -74,6 +150,8 @@ export async function liveStatus(orgId: string, today: Date) {
         ? { status: "wfh", label: "Work from home" }
         : { status: "office", label: "Work from office" }
     }
+    const reason = off.reason(off.everyone ? null : (atHolidayLocation.get(id) ?? null))
+    if (reason) return { status: "off", label: reason }
     return { status: "pending", label: "Yet to check in" }
   }
 }
@@ -119,27 +197,18 @@ export type PersonCard = {
 export async function getDirectory(
   orgSlug: string,
   viewer: Viewer,
-  f: { q?: string; view?: string; department?: string; location?: string; status?: string }
+  f: { q?: string; view?: string; department?: string; location?: string; status?: string },
+  opts: { limit?: number } = {}
 ) {
   const org = await requireOrg(orgSlug, viewer)
-  const today = todayUTC()
+  const today = await todayFor(org.id)
   const ex = f.view === "ex"
 
   const where: Prisma.EmployeeWhereInput = {
     orgId: org.id,
     status: ex ? "SEPARATED" : { in: [...ACTIVE_STATUSES] },
     ...scopeFilter(f),
-    ...(f.q
-      ? {
-          OR: [
-            { firstName: { contains: f.q, mode: ci } },
-            { lastName: { contains: f.q, mode: ci } },
-            { designation: { contains: f.q, mode: ci } },
-            { employeeCode: { contains: f.q, mode: ci } },
-            { department: { name: { contains: f.q, mode: ci } } },
-          ],
-        }
-      : {}),
+    ...(f.q ? searchWhere(f.q) : {}),
   }
 
   const [people, statusOf, depts, locs, exCount, activeCount] = await Promise.all([
@@ -147,7 +216,7 @@ export async function getDirectory(
       where,
       include: { department: { select: { name: true } }, location: { select: { name: true } } },
       orderBy: [{ firstName: "asc" }, { lastName: "asc" }],
-      take: 300,
+      take: opts.limit ?? 300,
     }),
     liveStatus(org.id, today),
     prisma.department.findMany({ where: { orgId: org.id }, select: { name: true } }),
@@ -197,28 +266,41 @@ export type ApprovalRow = {
   checkLabel: string
 }
 
+// Who may open the Approvals page
+export const APPROVER_ROLES: Role[] = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"]
+export const canApprove = (role: string) => (APPROVER_ROLES as string[]).includes(role)
+
+/**
+ * Which requests an approver sees: HR roles see every request in the workspace, a plain
+ * manager only those from their direct reports. Home counts with the same rule.
+ */
+export function approvalScope(actor: Pick<Actor, "role" | "employeeId">): { employee?: Prisma.EmployeeWhereInput } {
+  return actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId ?? "none" } } : {}
+}
+
+// The Approvals page lists up to this many of each kind
+export const APPROVAL_PAGE_LIMIT = 50
+
 export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: string) {
-      const actor = await requireActor(orgSlug, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
+  const actor = await requireActor(orgSlug, APPROVER_ROLES)
   const org = await prisma.organization.findUnique({ where: { id: actor.orgId } })
   if (!org) throw new Error("Not found")
-  // A plain manager only sees requests from their direct reports
-  const approvalScope =
-    actor.role === "MANAGER" ? { employee: { managerId: actor.employeeId ?? "none" } } : {}
-  const today = todayUTC()
+  const scope = approvalScope(actor)
+  const today = await todayFor(org.id)
   const year = today.getUTCFullYear()
 
   const [leaves, sheets] = await Promise.all([
     prisma.leaveRequest.findMany({
-            where: { orgId: org.id, status: "PENDING", ...approvalScope },
+      where: { orgId: org.id, status: "PENDING", ...scope },
       include: { employee: true, leaveType: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
-      take: 50,
+      take: APPROVAL_PAGE_LIMIT,
     }),
     prisma.timesheet.findMany({
-            where: { orgId: org.id, status: SUBMITTED, ...approvalScope },
+      where: { orgId: org.id, status: SUBMITTED, ...scope },
       include: { employee: true },
       orderBy: { createdAt: "asc" },
-      take: 50,
+      take: APPROVAL_PAGE_LIMIT,
     }),
   ])
 
@@ -249,7 +331,7 @@ export async function getApprovalRows(orgSlug: string, viewer: Viewer, type?: st
 
   for (const l of leaves) {
     const bal = balances.find((b) => b.employeeId === l.employeeId && b.leaveTypeId === l.leaveTypeId)
-    const left = bal ? bal.allocated + bal.carried - bal.used - l.days : null
+    const left = bal ? entitled(bal) - bal.used - l.days : null
     const clash = clashes.get(l.id)
     const range =
       l.fromDate.getTime() === l.toDate.getTime()
@@ -295,13 +377,13 @@ function tenure(from: Date | null, to: Date | null) {
   return `${Math.floor(months / 12)} yr`
 }
 
-export async function getTeamReport(    
+export async function getTeamReport(
   orgSlug: string,
   viewer: Viewer,
   f: { department?: string; location?: string }
 ) {
-    const org = await requireOrg(orgSlug, viewer, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
-  const today = todayUTC()
+  const org = await requireOrg(orgSlug, viewer, ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER"])
+  const today = await todayFor(org.id)
   const yearAgo = new Date(today.getTime() - 365 * DAY)
   const scope = scopeFilter(f)
   const empWhere: Prisma.EmployeeWhereInput = { orgId: org.id, status: { in: [...ACTIVE_STATUSES] }, ...scope }
@@ -337,7 +419,7 @@ export async function getTeamReport(
   }
 
   const alerts: string[] = []
-  if (availability.pending > 0) alerts.push(`${availability.pending} not checked in yet`)
+  if (availability.pending > 0) alerts.push(`${availability.pending} yet to check in`)
   if (stuckSheets > 0) alerts.push(`${stuckSheets} timesheet${stuckSheets === 1 ? "" : "s"} waiting for approval`)
   if (clashes.size > 0) alerts.push(`${clashes.size} leave request${clashes.size === 1 ? "" : "s"} clash with teammates`)
   if (exits.length > 0) alerts.push(`${exits.length} exit${exits.length === 1 ? "" : "s"} in 12 months`)
@@ -379,7 +461,7 @@ export async function getOrgChart(
   sel: { root?: string; path?: string }
 ) {
   const org = await requireOrg(orgSlug, viewer)
-  const today = todayUTC()
+  const today = await todayFor(org.id)
 
   const [emps, statusOf] = await Promise.all([
     prisma.employee.findMany({

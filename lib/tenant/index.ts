@@ -1,6 +1,9 @@
 import { unscopedPrisma } from "@/lib/prisma"
+import { seatUsage } from "@/lib/seats"
 import { cache } from "react"
 import type { Organization, Plan } from "@prisma/client"
+import { getOrgSettings } from "@/lib/settings"
+import { orgMonthKey } from "@/lib/dates"
 
 export async function resolveOrgFromHost(host: string): Promise<Organization | null> {
   const appBase = process.env.NEXT_PUBLIC_APP_BASE_DOMAIN ?? "localhost:3000"
@@ -47,12 +50,8 @@ export function hasFeature(org: Organization, feature: Feature): boolean {
 }
 
 export async function checkSeatLimit(orgId: string) {
-  const [org, current] = await Promise.all([
-    unscopedPrisma.organization.findUnique({ where: { id: orgId }, select: { maxSeats: true } }),
-    unscopedPrisma.user.count({ where: { orgId, isActive: true } }),
-  ])
-  const max = org?.maxSeats ?? 50
-  return { allowed: current < max, current, max }
+  const { used, max } = await seatUsage(unscopedPrisma, orgId)
+  return { allowed: used < max, current: used, max }
 }
 
 export async function checkAIQuota(orgId: string) {
@@ -66,7 +65,8 @@ export async function checkAIQuota(orgId: string) {
 }
 
 export async function incrementAIUsage(orgId: string, calls = 1) {
-  const period = new Date().toISOString().slice(0, 7)
+  const { timezone } = await getOrgSettings(orgId)
+  const period = orgMonthKey(timezone) // the usage month follows the workspace's calendar
   await Promise.all([
     unscopedPrisma.organization.update({
       where: { id: orgId },
