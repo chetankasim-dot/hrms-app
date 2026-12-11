@@ -130,6 +130,7 @@ export default async function EmployeeProfilePage({
   const canSeePrivate = isHr || isSelf || isTheirManager
   const canSeePersonal = isHr || isSelf // personal email, marital status, date of birth
   const canInvite = isHr && !isSelf
+  const canEdit = isHr || isSelf
 
   // This year's balances through the shared function (creates missing rows, applies carry forward)
   const balancesToShow = canSeePrivate ? await balancesFor(actor.orgId, employee.id, year) : []
@@ -259,14 +260,14 @@ export default async function EmployeeProfilePage({
       {isSelf && !employee.phone && (
         <div role="note" className="flex items-start gap-3 rounded-xl bg-brand-tint px-4 py-3 text-sm text-ink">
           <Info className="h-5 w-5 text-brand flex-shrink-0 mt-px" aria-hidden />
-          <p>Your phone number is not on file yet. Ask HR to add it. Editing your own details is coming soon.</p>
+          <p>Your phone number is not on file yet. <Link href={`/${orgSlug}/people/${employee.id}/edit`} className="font-semibold underline">Add it</Link>, or ask HR.</p>
         </div>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-5 sm:gap-6 items-start">
         {/* Main column */}
         <div className="xl:col-span-2 space-y-5 sm:space-y-6">
-          <Card title="Details">
+          <Card title="Details" action={canEdit ? <Link href={`/${orgSlug}/people/${employee.id}/edit`} className="text-sm font-semibold text-brand hover:underline">Edit</Link> : undefined}>
             <dl className="grid gap-5 sm:grid-cols-2">
               {canSeePrivate && <Field icon={Mail} label="Work email" value={employee.user.email} />}
               {canSeePrivate && <Field icon={Phone} label="Phone" value={employee.phone} />}
