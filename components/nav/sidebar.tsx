@@ -1,12 +1,13 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
   LayoutDashboard, Bot, Users, UserPlus, ClipboardList, DoorOpen,
   CalendarOff, Timer, Clock, TrendingUp, DollarSign, GraduationCap,
-  Heart, Headphones, BarChart2, FileText, Shield, Settings, CreditCard,
-  Upload, ChevronRight, User, Lock, Bell, LogOut, X,
+  Heart, Headphones, BarChart2, FileText, Settings,
+  ChevronRight, ChevronUp, User, Lock, LogOut, X,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { signOutAction } from "@/server/actions/signout"
@@ -14,12 +15,11 @@ import { signOutAction } from "@/server/actions/signout"
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   LayoutDashboard, Bot, Users, UserPlus, ClipboardList, DoorOpen,
   CalendarOff, Timer, Clock, TrendingUp, DollarSign, GraduationCap,
-  Heart, Headphones, BarChart2, FileText, Shield, Settings, CreditCard, Upload, User, Lock, Bell,
+  Heart, Headphones, BarChart2, FileText, Settings,
 }
 
 const ALL = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER", "MANAGER", "EMPLOYEE"]
 const HR = ["SUPER_ADMIN", "HR_ADMIN", "HR_MANAGER"]
-const ADMIN = ["SUPER_ADMIN", "HR_ADMIN"]
 
 type Item = {
   label: string
@@ -35,8 +35,6 @@ const NAV: { section: string; items: Item[] }[] = [
     section: "Workspace",
     items: [
       { label: "Home", href: "", icon: "LayoutDashboard", roles: ALL },
-      { label: "My profile", href: "/me", icon: "User", roles: ALL },
-      { label: "Notifications", href: "/notifications", icon: "Bell", roles: ALL },
     ],
   },
   {
@@ -81,11 +79,7 @@ const NAV: { section: string; items: Item[] }[] = [
   {
     section: "Settings",
     items: [
-      { label: "Account", href: "/account", icon: "Lock", roles: ALL },
-      { label: "Import", href: "/import", icon: "Upload", roles: HR },
-      { label: "Admin", href: "/admin", icon: "Shield", roles: ADMIN },
-      { label: "Billing", href: "/billing", icon: "CreditCard", roles: ADMIN },
-      { label: "Settings", href: "/settings", icon: "Settings", roles: ADMIN },
+      { label: "Settings", href: "/settings", icon: "Settings", roles: ALL },
     ],
   },
 ]
@@ -97,14 +91,28 @@ type Props = {
   userName: string
   userEmail: string
   role: string
-  unread?: number
+  unread?: number // not shown here: the bell in the top bar carries the count
   /** Mobile only: whether the slide-out menu is open. Always visible from lg up. */
   open?: boolean
   onClose?: () => void
 }
 
-export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0, open = false, onClose }: Props) {
-  const pathname = usePathname()
+// A button that opens a plain list of links. Escape and a click outside close it, and focus
+// returns to the button. Following a link also closes the mobile drawer.
+function UserMenu({
+  orgSlug,
+  userName,
+  role,
+  onClose,
+}: {
+  orgSlug: string
+  userName: string
+  role: string
+  onClose?: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
 
   const initials = userName
     .split(" ")
@@ -112,6 +120,94 @@ export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0, op
     .join("")
     .slice(0, 2)
     .toUpperCase()
+
+  useEffect(() => {
+    if (!open) return
+
+    function onMouseDown(e: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false)
+    }
+
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
+    }
+
+    document.addEventListener("mousedown", onMouseDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", onMouseDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [open])
+
+  function follow() {
+    setOpen(false)
+    onClose?.()
+  }
+
+  const itemClass =
+    "flex w-full items-center gap-2.5 h-11 lg:h-9 px-3 rounded-lg text-[15px] lg:text-sm text-white/90 hover:bg-white/10 hover:text-white focus:bg-white/10 focus:outline-none"
+
+  return (
+    <div ref={wrapperRef} className="relative px-3 py-3 border-t border-white/10 flex-shrink-0">
+      {open && (
+        <ul
+          id="user-menu"
+          aria-label="Your account"
+          className="absolute bottom-full left-3 right-3 mb-1 rounded-xl border border-white/10 bg-ink-soft p-1 shadow-lg z-30"
+        >
+          <li>
+            <Link href={`/${orgSlug}/me`} onClick={follow} className={itemClass}>
+              <User className="h-4 w-4 flex-shrink-0" aria-hidden />
+              My profile
+            </Link>
+          </li>
+          <li>
+            <Link href={`/${orgSlug}/settings/security`} onClick={follow} className={itemClass}>
+              <Lock className="h-4 w-4 flex-shrink-0" aria-hidden />
+              Password and security
+            </Link>
+          </li>
+          <li>
+            {/* Server action sign-out: goes straight to the login page */}
+            <form action={signOutAction}>
+              <button type="submit" className={itemClass}>
+                <LogOut className="h-4 w-4 flex-shrink-0" aria-hidden />
+                Sign out
+              </button>
+            </form>
+          </li>
+        </ul>
+      )}
+
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls="user-menu"
+        className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1 text-left hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-light"
+      >
+        <div className="h-9 w-9 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold flex-shrink-0">
+          {initials}
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold truncate">{userName}</p>
+          <p className="text-xs text-white/60 truncate capitalize">{role.replace(/_/g, " ").toLowerCase()}</p>
+        </div>
+        <ChevronUp
+          aria-hidden
+          className={cn("h-4 w-4 flex-shrink-0 text-white/60 transition-transform", open ? "" : "rotate-180")}
+        />
+      </button>
+    </div>
+  )
+}
+export function Sidebar({ orgSlug, orgName, plan, userName, role, open = false, onClose }: Props) {
+  const pathname = usePathname()
 
   // Only show the items this role can use, and drop sections that end up empty
   const groups = NAV.map((g) => ({
@@ -163,7 +259,6 @@ export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0, op
                 ? pathname === `/${orgSlug}`
                 : pathname.startsWith(base)
               const Icon = ICON_MAP[item.icon]
-              const showBadge = item.label === "Notifications" && unread > 0
               return (
                 <Link
                   key={item.label}
@@ -179,12 +274,7 @@ export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0, op
                 >
                   {Icon && <Icon className="h-[18px] w-[18px] flex-shrink-0" />}
                   <span className="truncate">{item.label}</span>
-                  {showBadge && (
-                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[11px] font-bold text-ink">
-                      {unread > 9 ? "9+" : unread}
-                    </span>
-                  )}
-                  {isActive && !showBadge && <ChevronRight className="h-3.5 w-3.5 ml-auto opacity-70" />}
+                  {isActive && <ChevronRight className="h-3.5 w-3.5 ml-auto opacity-70" />}
                 </Link>
               )
             })}
@@ -192,28 +282,7 @@ export function Sidebar({ orgSlug, orgName, plan, userName, role, unread = 0, op
         ))}
       </nav>
 
-      <div className="px-3 py-3 border-t border-white/10 flex-shrink-0">
-        <div className="flex items-center gap-2.5 px-1">
-          <div className="h-9 w-9 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold flex-shrink-0">
-            {initials}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold truncate">{userName}</p>
-            <p className="text-xs text-white/60 truncate capitalize">{role.replace(/_/g, " ").toLowerCase()}</p>
-          </div>
-          {/* Server action sign-out: goes straight to the login page */}
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              aria-label="Sign out"
-              title="Sign out"
-              className="h-9 w-9 rounded-lg flex items-center justify-center text-white/70 hover:bg-white/10 hover:text-white"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </form>
-        </div>
-      </div>
+      <UserMenu orgSlug={orgSlug} userName={userName} role={role} onClose={onClose} />
 
     </aside>
   )
