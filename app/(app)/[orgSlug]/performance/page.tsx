@@ -20,16 +20,16 @@ export default async function PerformancePage({
   const tab = sp.tab === "reviews" ? "reviews" : "goals"
 
   const tabCls = (active: boolean) =>
-    `pb-2 text-sm ${active ? "border-b-2 border-teal-600 font-medium text-teal-700" : "text-gray-500"}`
+    `pb-2 text-sm ${active ? "border-b-2 border-brand font-semibold text-brand" : "font-medium text-muted hover:text-ink"}`
 
   const goalsData =
     tab === "goals" ? await Promise.all([getMyGoals(actor), getTeamGoals(actor)]) : null
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Performance</h1>
+    <div className="space-y-5">
+      <h1 className="text-2xl font-bold text-ink">Performance</h1>
 
-      <div className="flex gap-6 border-b">
+      <div className="flex gap-6 border-b border-line">
         <Link href={`/${orgSlug}/performance`} className={tabCls(tab === "goals")}>
           Goals
         </Link>
@@ -39,23 +39,23 @@ export default async function PerformancePage({
       </div>
 
       {tab === "reviews" && (
-        <div className="rounded-xl border bg-white p-12 text-center">
-          <p className="text-gray-500">Reviews and appraisals are being built. Check back soon.</p>
+        <div className="rounded-2xl border border-line bg-white p-12 text-center">
+          <p className="text-muted">Reviews and appraisals are being built. Check back soon.</p>
         </div>
       )}
 
       {goalsData && (
         <>
           <section className="space-y-3">
-            <h2 className="text-lg font-semibold">My goals</h2>
+            <h2 className="text-lg font-semibold text-ink">My goals</h2>
             <GoalList
               goals={goalsData[0]}
               orgSlug={orgSlug}
               empty="You have no goals yet. Add your first one below."
             />
             {actor.employeeId && (
-              <details className="rounded-xl border bg-white p-4">
-                <summary className="cursor-pointer text-sm font-medium text-teal-700">+ Add a goal</summary>
+              <details className="rounded-2xl border border-line bg-white p-5">
+                <summary className="cursor-pointer text-sm font-semibold text-brand">+ Add a goal</summary>
                 <div className="mt-4">
                   <GoalForm orgSlug={orgSlug} />
                 </div>
@@ -65,7 +65,7 @@ export default async function PerformancePage({
 
           {goalsData[1].show && (
             <section className="space-y-3">
-              <h2 className="text-lg font-semibold">
+              <h2 className="text-lg font-semibold text-ink">
                 {GOAL_HR_ROLES.includes(actor.role) ? "Goals across the workspace" : "My team's goals"}
               </h2>
               <GoalList
@@ -75,7 +75,7 @@ export default async function PerformancePage({
                 empty="Nobody else has added a goal yet."
               />
               {goalsData[1].capped && (
-                <p className="text-xs text-gray-500">Showing the 200 most recent goals.</p>
+                <p className="text-xs text-muted">Showing the 200 most recent goals.</p>
               )}
             </section>
           )}
