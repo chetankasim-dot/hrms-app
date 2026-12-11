@@ -21,6 +21,7 @@ export const SETTINGS_NAV: SettingsGroup[] = [
       { label: "Users and roles", href: "/users", roles: ADMINS },
       { label: "Leave policy", href: "/leave", roles: ADMINS },
       { label: "Holidays and working week", href: "/holidays", roles: ADMINS },
+      { label: "Approvals", href: "/approvals", roles: ADMINS },
       // Company, departments, audit log and the rest are added here by later packages.
     ],
   },
